@@ -28,36 +28,15 @@ parse_readiness_report() {
 # run_probe TARGET
 # Runs the Readiness probe (lib/clicktest/judge.ps1 + lib/clicktest/probe.ps1)
 # against TARGET ("local" or "ssh://user@host[:port]") and prints its report
-# on success. This is the only function here that touches another process or
-# the network; cmd_check's tests override it, so everything else in this file
-# is tested without ssh or pwsh (see tests/clicktest/check_test.sh). Needs a
-# real Target to verify for real.
+# on success, via common.sh's ssh_exec_script (the one place that touches
+# ssh/pwsh). cmd_check's tests override this function, so everything else in
+# this file is tested without ssh or pwsh (see tests/clicktest/check_test.sh).
+# Needs a real Target to verify for real.
 run_probe() {
   local target="$1"
   local probe_script
   probe_script="$(cat "$CLICKTEST_LIB_DIR/judge.ps1" "$CLICKTEST_LIB_DIR/probe.ps1")"
-
-  # Windows PowerShell 5.1 ships with every Windows machine; PowerShell 7
-  # (pwsh) does not, and a Target is not required to have it. The script is
-  # read whole from stdin, because `-Command -` parses stdin line by line.
-  local run_stdin='[Console]::In.ReadToEnd() | Invoke-Expression'
-
-  if [[ "$target" == "local" ]]; then
-    local shell="powershell"
-    command -v powershell >/dev/null 2>&1 || shell="pwsh"
-    "$shell" -NoProfile -NonInteractive -Command "$run_stdin" <<< "$probe_script"
-    return $?
-  fi
-
-  local address="${target#ssh://}"
-  local hostport="${address#*@}"
-  local user="${address%%@*}"
-  local host="${hostport%%:*}"
-  local port="22"
-  [[ "$hostport" == *:* ]] && port="${hostport##*:}"
-
-  ssh -o BatchMode=yes -o ConnectTimeout=10 -p "$port" "$user@$host" \
-    "powershell -NoProfile -NonInteractive -Command \"$run_stdin\"" <<< "$probe_script"
+  ssh_exec_script "$target" "$probe_script"
 }
 
 # cmd_check TARGET_FLAG
