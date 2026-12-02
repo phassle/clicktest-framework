@@ -1,0 +1,404 @@
+#!/usr/bin/env bash
+# The `clicktest run` subcommand (Spec issue #40, "The Run command"; ticket
+# #43). Only `ssh://` mode is built here: `local` mode is ticket #45 and is
+# left as a named, not-yet-implemented seam (see cmd_run) so its command line
+# does not change shape later. The lock/queue across several agents on one
+# Target (ticket #50) is also out of scope; this file keeps every run's own
+# naming unique (the run id) so that seam stays clean.
+#
+# Requires common.sh (validate_address, resolve_target, ssh_exec,
+# ssh_exec_script, ssh_write_remote_file, ssh_send_archive,
+# scp_fetch_evidence) and check.sh (run_probe, parse_readiness_report) to
+# already be sourced, and CLICKTEST_LIB_DIR to point at this directory. The
+# functions below that touch ssh, scp, schtasks or the Target's filesystem
+# are exercised against a real Target by hand (no dependency-free unit test
+# can stand in for one); see tests/clicktest/run_test.sh for the pure
+# helpers this file also defines, which are unit-tested directly.
+
+readonly RUN_DEFAULT_TIMEOUT_SECONDS=600
+readonly RUN_POLL_INTERVAL_SECONDS=3
+readonly RUN_SHOT_WAIT_SECONDS=30
+readonly RUN_REMOTE_BASE_DIR='C:/clicktest/runs'
+readonly RUN_SLN_NAME='TrivialApp.sln'
+readonly RUN_TEST_FILTER='FullyQualifiedName~TrivialApp.ClickTests'
+
+# generate_run_id COMMIT_SHORT_SHA [TIMESTAMP] [RANDOM_SUFFIX]
+# The run id (Spec, "The Run command": "the UTC start time, the short commit
+# hash and four random characters"). TIMESTAMP and RANDOM_SUFFIX are
+# injectable so tests get a deterministic id; cmd_run calls this with only
+# COMMIT_SHORT_SHA, so both default to the real clock and real randomness.
+generate_run_id() {
+  local commit_short_sha="$1"
+  local timestamp="${2:-$(date -u +%Y%m%dT%H%M%SZ)}"
+  local random_suffix="${3:-$(run_id_random_suffix)}"
+  echo "${timestamp}-${commit_short_sha}-${random_suffix}"
+}
+
+# run_id_random_suffix: four lowercase base36 characters ([a-z0-9]), enough
+# to keep two runs started in the same second apart.
+run_id_random_suffix() {
+  LC_ALL=C tr -dc 'a-z0-9' < /dev/urandom 2>/dev/null | head -c 4
+}
+
+# validate_timeout_seconds VALUE
+# VALUE (the --timeout flag) must be a positive whole number of seconds.
+validate_timeout_seconds() {
+  [[ "$1" =~ ^[1-9][0-9]*$ ]]
+}
+
+# git_tree_is_dirty REPO_DIR
+# True when REPO_DIR's working tree has uncommitted changes, tracked or
+# untracked. The Spec requires this to stop a run before it touches the
+# Target, so that Evidence always belongs to a known commit.
+git_tree_is_dirty() {
+  local repo_dir="$1"
+  [[ -n "$(git -C "$repo_dir" status --porcelain 2>/dev/null)" ]]
+}
+
+# git_commit_is_pushed COMMIT REPO_DIR
+# True when COMMIT is reachable from some branch on the "origin" remote --
+# i.e. it has been pushed, to any branch, not necessarily one named after the
+# caller's local branch.
+git_commit_is_pushed() {
+  local commit="$1" repo_dir="$2"
+  git -C "$repo_dir" branch -r --contains "$commit" 2>/dev/null | grep -q 'origin/'
+}
+
+# task_name_for_run RUN_ID / shot_task_name_for_run RUN_ID
+# The per-run scheduled task names (Spec: "created on every run under a
+# unique name"). Namespaced under "clicktest-" so they are easy to recognise
+# and clean up by hand if a run is ever interrupted before its own cleanup
+# runs.
+task_name_for_run() {
+  echo "clicktest-$1"
+}
+
+shot_task_name_for_run() {
+  echo "clicktest-$1-shot"
+}
+
+# schtasks_create_command TASK_NAME SCRIPT_PATH
+# The schtasks command line that creates a per-run task: "run only when the
+# user is logged on" (the InteractiveToken logon type, decided in ticket
+# #26), triggered on demand (a later `schtasks /run`, not the /st time)
+# rather than waiting for a schedule, and at the caller's own privilege level
+# -- no /RL and no /RU, so the task runs unelevated, as the Spec requires.
+schtasks_create_command() {
+  local task_name="$1" script_path="$2"
+  printf 'schtasks /create /tn %s /tr "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File %s" /sc once /st 23:59 /it /f' \
+    "$task_name" "$script_path"
+}
+
+# render_template FILE TOKEN=VALUE [TOKEN=VALUE ...]
+# Reads FILE and replaces every {{TOKEN}} with its VALUE. Fails loudly if a
+# placeholder is left unresolved, rather than sending a half-filled template
+# to the Target.
+render_template() {
+  local file="$1"
+  shift
+  local content
+  content="$(cat "$file")"
+  local pair token value
+  for pair in "$@"; do
+    token="${pair%%=*}"
+    value="${pair#*=}"
+    content="${content//\{\{$token\}\}/$value}"
+  done
+  if [[ "$content" == *'{{'*'}}'* ]]; then
+    echo "render_template: an unresolved {{...}} placeholder remains in $file" >&2
+    return 1
+  fi
+  printf '%s' "$content"
+}
+
+# remote_path_exists TARGET PATH
+# True when PATH exists on TARGET. Used to poll for the exit-code file and
+# the screenshot's done marker, both written by a scheduled task running
+# inside the Desktop session.
+remote_path_exists() {
+  local target="$1" path="$2"
+  local answer
+  answer="$(ssh_exec "$target" "if (Test-Path '$path') { 'yes' } else { 'no' }" 2>/dev/null | tr -d '\r\n')"
+  [[ "$answer" == "yes" ]]
+}
+
+# remote_read_file TARGET PATH
+# Reads a small text file from the Target (e.g. the exit-code file or the
+# pid file), stripping the CRLF a Windows Target ends its lines with.
+remote_read_file() {
+  local target="$1" path="$2"
+  ssh_exec "$target" "Get-Content -LiteralPath '$path'" 2>/dev/null | tr -d '\r\n'
+}
+
+# cleanup_run_remote_side TARGET REMOTE_DIR [TASK_NAME] [SHOT_TASK_NAME]
+# Best-effort cleanup: ends and deletes the per-run scheduled task(s) and
+# removes the per-run folder. Never fails the caller's own exit code --
+# "clean up your scheduled tasks, processes and folders" is a courtesy to
+# other agents sharing the Target, not a condition of the run's own result.
+cleanup_run_remote_side() {
+  local target="$1" remote_dir="$2" task_name="${3:-}" shot_task_name="${4:-}"
+  if [[ -n "$task_name" ]]; then
+    ssh_exec "$target" "schtasks /end /tn $task_name 2>\$null; schtasks /delete /tn $task_name /f 2>\$null" >/dev/null 2>&1 || true
+  fi
+  if [[ -n "$shot_task_name" ]]; then
+    ssh_exec "$target" "schtasks /end /tn $shot_task_name 2>\$null; schtasks /delete /tn $shot_task_name /f 2>\$null" >/dev/null 2>&1 || true
+  fi
+  if [[ -n "$remote_dir" ]]; then
+    ssh_exec "$target" "Remove-Item -Recurse -Force '$remote_dir' -ErrorAction SilentlyContinue" >/dev/null 2>&1 || true
+  fi
+}
+
+# cmd_run TARGET_FLAG TIMEOUT_FLAG [REPO_DIR]
+# Implements `clicktest run`. REPO_DIR defaults to the current directory;
+# tests that exercise the preconditions override it with a throwaway repo.
+cmd_run() {
+  local target_flag="$1" timeout_flag="$2" repo_dir="${3:-.}"
+
+  local target
+  target="$(resolve_target "$target_flag")" || exit $?
+
+  if ! validate_address "$target"; then
+    echo "Malformed Target address: '$target'. The address is exactly 'local' or 'ssh://user@host[:port]'." >&2
+    exit 5
+  fi
+
+  if [[ "$target" == "local" ]]; then
+    echo "clicktest run --target local is not yet implemented (ticket #45)." >&2
+    exit 5
+  fi
+
+  local timeout_seconds="$RUN_DEFAULT_TIMEOUT_SECONDS"
+  if [[ -n "$timeout_flag" ]]; then
+    if ! validate_timeout_seconds "$timeout_flag"; then
+      echo "Malformed --timeout: '$timeout_flag'. It must be a positive whole number of seconds." >&2
+      exit 5
+    fi
+    timeout_seconds="$timeout_flag"
+  fi
+
+  if git_tree_is_dirty "$repo_dir"; then
+    echo "The working tree is dirty. 'clicktest run' in ssh:// mode stops before it touches the Target, so that Evidence always belongs to a known commit: commit or stash your changes first." >&2
+    exit 5
+  fi
+
+  local commit
+  commit="$(git -C "$repo_dir" rev-parse HEAD)"
+  if ! git_commit_is_pushed "$commit" "$repo_dir"; then
+    echo "Commit $commit is not pushed to origin. 'clicktest run' in ssh:// mode tests the pushed commit: push it first." >&2
+    exit 5
+  fi
+
+  _run_ssh_mode "$target" "$timeout_seconds" "$commit" "$repo_dir"
+}
+
+# _run_ssh_mode TARGET TIMEOUT_SECONDS COMMIT REPO_DIR
+# The ssh:// mode body of cmd_run, split out so cmd_run's preconditions (and
+# its exit-5 paths, which never touch the Target) stay easy to read above.
+_run_ssh_mode() {
+  local target="$1" timeout_seconds="$2" commit="$3" repo_dir="$4"
+
+  local commit_short
+  commit_short="$(git -C "$repo_dir" rev-parse --short "$commit")"
+  local run_id
+  run_id="$(generate_run_id "$commit_short")"
+  local evidence_dir="$repo_dir/evidence/$run_id"
+  mkdir -p "$evidence_dir"
+
+  echo "Run $run_id: target $target, commit $commit_short."
+
+  # --- Readiness precheck: stop before doing anything else when the Target
+  # is not ready or cannot be reached (exit 3), naming the restore command
+  # when the Desktop session is specifically disconnected (Spec: "the Run
+  # command stops with a message that names the restore command when the
+  # Desktop session is disconnected").
+  local report probe_status=0
+  report="$(run_probe "$target")" || probe_status=$?
+  if ! parse_readiness_report "$report"; then
+    {
+      echo "Could not reach the Target at '$target' (probe exit $probe_status)."
+    } | tee "$evidence_dir/not-ready.txt" >&2
+    echo "Evidence: evidence/$run_id"
+    exit 3
+  fi
+  if [[ "$READINESS_READY" != "true" ]]; then
+    {
+      echo "Target is not ready:"
+      local reason
+      for reason in ${READINESS_REASONS[@]+"${READINESS_REASONS[@]}"}; do
+        echo "  - $reason"
+      done
+    } | tee "$evidence_dir/not-ready.txt" >&2
+    local reason_text="${READINESS_REASONS[*]-}"
+    if [[ "$reason_text" == *isconnected* ]]; then
+      echo "Restore the Desktop session with: clicktest restore --target $target" | tee -a "$evidence_dir/not-ready.txt" >&2
+    fi
+    echo "Evidence: evidence/$run_id"
+    exit 3
+  fi
+
+  # --- Fetch the caller's commit onto the Target. The Spec's default is to
+  # forward the caller's SSH agent so the Target can `git fetch`; this was
+  # tested and does not work in the environment this ticket was built in (no
+  # running ssh-agent, and this Mac's default key is not accepted by
+  # GitHub), so the Spec's named fallback is used unconditionally instead:
+  # send the commit with `git archive` over SSH. See docs/adr/0003-run-over-ssh.md.
+  local remote_dir="$RUN_REMOTE_BASE_DIR/$run_id"
+  local run_task_name="" shot_task_name=""
+  trap 'cleanup_run_remote_side "$target" "$remote_dir" "$run_task_name" "$shot_task_name"' EXIT
+
+  ssh_exec "$target" "New-Item -ItemType Directory -Force -Path '$remote_dir' | Out-Null" >/dev/null
+
+  if ! (git -C "$repo_dir" archive --format=tar "$commit" | ssh_send_archive "$target" "$remote_dir"); then
+    echo "Could not send commit $commit_short to the Target at '$target'." | tee "$evidence_dir/not-ready.txt" >&2
+    echo "Evidence: evidence/$run_id"
+    exit 3
+  fi
+
+  # --- Build. No Desktop session is needed for this, so it runs as a plain
+  # SSH command, not a scheduled task.
+  local build_script
+  build_script="$(render_template "$CLICKTEST_LIB_DIR/run_build.ps1" "REMOTE_DIR=$remote_dir" "SLN_NAME=$RUN_SLN_NAME")"
+  local build_output build_status=0
+  build_output="$(ssh_exec_script "$target" "$build_script")" || build_status=$?
+  printf '%s\n' "$build_output" > "$evidence_dir/build-output.log"
+  if [[ "$build_status" -ne 0 ]]; then
+    echo "exit-code: 2" > "$evidence_dir/exit-code"
+    echo "Build failed on the Target (exit $build_status). See evidence/$run_id/build-output.log." >&2
+    echo "Evidence: evidence/$run_id"
+    exit 2
+  fi
+
+  # --- Test. Only this step needs the Desktop session, so only this step
+  # goes through a scheduled task (Spec: "Only the test step goes through the
+  # task"). A small wrapper writes the test output to a log and the exit
+  # code to a file; the Run command waits for that file.
+  local evidence_subdir="$remote_dir/evidence"
+  local trx_dir="$remote_dir/trx"
+  local output_log="$remote_dir/output.log"
+  local exitcode_file="$remote_dir/exitcode.txt"
+  local pid_file="$remote_dir/pid.txt"
+  local wrapper_path="$remote_dir/run_wrapper.ps1"
+
+  local wrapper_script
+  wrapper_script="$(render_template "$CLICKTEST_LIB_DIR/run_wrapper.ps1" \
+    "PID_FILE=$pid_file" "REMOTE_DIR=$remote_dir" "EVIDENCE_DIR=$evidence_subdir" \
+    "SLN_NAME=$RUN_SLN_NAME" "TEST_FILTER=$RUN_TEST_FILTER" "TRX_DIR=$trx_dir" \
+    "OUTPUT_LOG=$output_log" "EXITCODE_FILE=$exitcode_file")"
+  ssh_write_remote_file "$target" "$wrapper_path" "$wrapper_script" >/dev/null
+
+  run_task_name="$(task_name_for_run "$run_id")"
+  ssh_exec "$target" "$(schtasks_create_command "$run_task_name" "$wrapper_path")" >/dev/null
+  ssh_exec "$target" "schtasks /run /tn $run_task_name" >/dev/null
+
+  local waited=0 timed_out=0
+  while ! remote_path_exists "$target" "$exitcode_file"; do
+    if (( waited >= timeout_seconds )); then
+      timed_out=1
+      break
+    fi
+    sleep "$RUN_POLL_INTERVAL_SECONDS"
+    waited=$((waited + RUN_POLL_INTERVAL_SECONDS))
+  done
+
+  if [[ "$timed_out" -eq 1 ]]; then
+    _run_handle_timeout "$target" "$remote_dir" "$run_id" "$evidence_dir" "$timeout_seconds" \
+      "$run_task_name" "$pid_file" "$output_log"
+    shot_task_name="$(shot_task_name_for_run "$run_id")"
+    echo "Evidence: evidence/$run_id"
+    exit 4
+  fi
+
+  # --- Completed within the timeout: collect Evidence and map the
+  # wrapper's own exit code (0 = every Click test passed, else 1).
+  local test_exit
+  test_exit="$(remote_read_file "$target" "$exitcode_file")"
+
+  _run_collect_evidence "$target" "$evidence_subdir" "$trx_dir" "$output_log" "$evidence_dir"
+
+  if [[ "$test_exit" == "0" ]]; then
+    echo "exit-code: 0" > "$evidence_dir/exit-code"
+    echo "Evidence: evidence/$run_id"
+    exit 0
+  else
+    echo "exit-code: 1" > "$evidence_dir/exit-code"
+    echo "A Click test failed (wrapper exit $test_exit). See evidence/$run_id." >&2
+    echo "Evidence: evidence/$run_id"
+    exit 1
+  fi
+}
+
+# _run_handle_timeout TARGET REMOTE_DIR RUN_ID EVIDENCE_DIR TIMEOUT_SECONDS
+#                      TASK_NAME PID_FILE OUTPUT_LOG
+# On a timeout (Spec: "the run takes a screenshot of the desktop, ends the
+# task and its processes, and exits with 4"): the screenshot is taken by its
+# own short-lived scheduled task, because only a task running inside the
+# Desktop session can see the screen -- the SSH session polling for the
+# exit-code file cannot.
+_run_handle_timeout() {
+  local target="$1" remote_dir="$2" run_id="$3" evidence_dir="$4" timeout_seconds="$5"
+  local task_name="$6" pid_file="$7" output_log="$8"
+
+  local shot_path="$remote_dir/timeout.png"
+  local shot_marker="$remote_dir/timeout-done.txt"
+  local shot_wrapper_path="$remote_dir/run_screenshot.ps1"
+  local shot_script
+  shot_script="$(render_template "$CLICKTEST_LIB_DIR/run_screenshot.ps1" \
+    "SCREENSHOT_PATH=$shot_path" "DONE_MARKER=$shot_marker")"
+  ssh_write_remote_file "$target" "$shot_wrapper_path" "$shot_script" >/dev/null
+
+  local shot_task_name
+  shot_task_name="$(shot_task_name_for_run "$run_id")"
+  ssh_exec "$target" "$(schtasks_create_command "$shot_task_name" "$shot_wrapper_path")" >/dev/null
+  ssh_exec "$target" "schtasks /run /tn $shot_task_name" >/dev/null
+
+  local shot_waited=0
+  while ! remote_path_exists "$target" "$shot_marker" && (( shot_waited < RUN_SHOT_WAIT_SECONDS )); do
+    sleep 1
+    shot_waited=$((shot_waited + 1))
+  done
+
+  # Kill the process tree *before* ending the task, not after: `schtasks
+  # /end` kills only the task's own directly-launched process (the
+  # PowerShell host running run_wrapper.ps1), not its dotnet/testhost
+  # descendants. Ending the task first was tried and measured live (ticket
+  # #43): it let `taskkill /PID <pid> /T /F` run against an already-dead
+  # parent, which silently failed to reach the grandchildren, so a hung
+  # dotnet/testhost pair outlived the "killed" run until its own sleep
+  # happened to finish minutes later. Killing the still-live tree first,
+  # then ending/deleting the task, does not have that race.
+  local pid
+  pid="$(remote_read_file "$target" "$pid_file")"
+  if [[ -n "$pid" ]]; then
+    ssh_exec "$target" "taskkill /PID $pid /T /F" >/dev/null 2>&1 || true
+  fi
+  ssh_exec "$target" "schtasks /end /tn $task_name" >/dev/null 2>&1 || true
+
+  scp_fetch_evidence "$target" "$shot_path" "$evidence_dir/timeout.png" >/dev/null 2>&1 || true
+  scp_fetch_evidence "$target" "$output_log" "$evidence_dir/output.log" >/dev/null 2>&1 || true
+
+  echo "exit-code: 4" > "$evidence_dir/exit-code"
+  echo "Timed out after ${timeout_seconds}s waiting for the Click test on the Target at '$target'." >&2
+}
+
+# _run_collect_evidence TARGET REMOTE_EVIDENCE_DIR REMOTE_TRX_DIR
+#                        REMOTE_OUTPUT_LOG LOCAL_EVIDENCE_DIR
+# Copies a completed run's Evidence back into the caller's checkout, flat
+# (screenshots and the TRX report directly under evidence/<run-id>/, not
+# nested under an extra nested-remote-path directory of their own).
+_run_collect_evidence() {
+  local target="$1" remote_evidence_dir="$2" remote_trx_dir="$3" remote_output_log="$4" local_evidence_dir="$5"
+
+  scp_fetch_evidence "$target" "$remote_evidence_dir" "$local_evidence_dir/" >/dev/null 2>&1 || true
+  if [[ -d "$local_evidence_dir/evidence" ]]; then
+    mv "$local_evidence_dir"/evidence/* "$local_evidence_dir/" 2>/dev/null || true
+    rmdir "$local_evidence_dir/evidence" 2>/dev/null || true
+  fi
+
+  scp_fetch_evidence "$target" "$remote_trx_dir" "$local_evidence_dir/" >/dev/null 2>&1 || true
+  if [[ -d "$local_evidence_dir/trx" ]]; then
+    mv "$local_evidence_dir"/trx/* "$local_evidence_dir/" 2>/dev/null || true
+    rmdir "$local_evidence_dir/trx" 2>/dev/null || true
+  fi
+
+  scp_fetch_evidence "$target" "$remote_output_log" "$local_evidence_dir/output.log" >/dev/null 2>&1 || true
+}
