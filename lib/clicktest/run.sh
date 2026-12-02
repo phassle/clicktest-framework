@@ -1,19 +1,24 @@
 #!/usr/bin/env bash
-# The `clicktest run` subcommand (Spec issue #40, "The Run command"; ticket
-# #43). Only `ssh://` mode is built here: `local` mode is ticket #45 and is
-# left as a named, not-yet-implemented seam (see cmd_run) so its command line
-# does not change shape later. The lock/queue across several agents on one
-# Target (ticket #50) is also out of scope; this file keeps every run's own
-# naming unique (the run id) so that seam stays clean.
+# The `clicktest run` subcommand (Spec issue #40, "The Run command"; tickets
+# #43, #45). Both modes are built here: `ssh://` builds the caller's pushed
+# commit on the Target through a scheduled task (cmd_run -> _run_ssh_mode);
+# `local` builds and tests the caller's own checkout in place, with no
+# scheduled task, no fetch and no copy-back (cmd_run -> _run_local_mode). The
+# lock/queue across several agents on one Target (ticket #50) is out of
+# scope for ssh:// mode; this file keeps every run's own naming unique (the
+# run id) so that seam stays clean.
 #
 # Requires common.sh (validate_address, resolve_target, ssh_exec,
 # ssh_exec_script, ssh_write_remote_file, ssh_send_archive,
 # scp_fetch_evidence) and check.sh (run_probe, parse_readiness_report) to
 # already be sourced, and CLICKTEST_LIB_DIR to point at this directory. The
-# functions below that touch ssh, scp, schtasks or the Target's filesystem
-# are exercised against a real Target by hand (no dependency-free unit test
-# can stand in for one); see tests/clicktest/run_test.sh for the pure
-# helpers this file also defines, which are unit-tested directly.
+# functions that touch ssh, scp, schtasks or a Target's filesystem (ssh://
+# mode) or dotnet and a Desktop session (local mode) are exercised against a
+# real Target or a real Windows machine by hand (no dependency-free unit
+# test can stand in for one); see tests/clicktest/run_test.sh for the pure
+# helpers this file also defines, and tests/clicktest/run_cmd_test.sh /
+# run_local_cmd_test.sh for cmd_run's own branching with those functions
+# faked out, both unit-tested directly.
 
 readonly RUN_DEFAULT_TIMEOUT_SECONDS=600
 readonly RUN_POLL_INTERVAL_SECONDS=3
@@ -53,6 +58,22 @@ validate_timeout_seconds() {
 git_tree_is_dirty() {
   local repo_dir="$1"
   [[ -n "$(git -C "$repo_dir" status --porcelain 2>/dev/null)" ]]
+}
+
+# resolve_commit_short REPO_DIR
+# The short commit hash for the run id (ticket #45: local mode still needs
+# one, but must not fail the whole run just because REPO_DIR has no git
+# history -- local mode tests the checkout as it is, uncommitted changes and
+# all). Falls back to "nogit" rather than erroring.
+resolve_commit_short() {
+  local repo_dir="$1"
+  local sha
+  sha="$(git -C "$repo_dir" rev-parse --short HEAD 2>/dev/null)"
+  if [[ -z "$sha" ]]; then
+    echo "nogit"
+  else
+    echo "$sha"
+  fi
 }
 
 # git_commit_is_pushed COMMIT REPO_DIR
@@ -162,11 +183,6 @@ cmd_run() {
     exit 5
   fi
 
-  if [[ "$target" == "local" ]]; then
-    echo "clicktest run --target local is not yet implemented (ticket #45)." >&2
-    exit 5
-  fi
-
   local timeout_seconds="$RUN_DEFAULT_TIMEOUT_SECONDS"
   if [[ -n "$timeout_flag" ]]; then
     if ! validate_timeout_seconds "$timeout_flag"; then
@@ -174,6 +190,14 @@ cmd_run() {
       exit 5
     fi
     timeout_seconds="$timeout_flag"
+  fi
+
+  if [[ "$target" == "local" ]]; then
+    # Ticket #45: local mode tests the caller's checkout as it is, uncommitted
+    # changes included (Spec, "The two modes"), so the dirty-tree/unpushed-
+    # commit preconditions below are ssh:// mode's alone and do not apply.
+    _run_local_mode "$timeout_seconds" "$repo_dir"
+    return
   fi
 
   if git_tree_is_dirty "$repo_dir"; then
@@ -401,4 +425,133 @@ _run_collect_evidence() {
   fi
 
   scp_fetch_evidence "$target" "$remote_output_log" "$local_evidence_dir/output.log" >/dev/null 2>&1 || true
+}
+
+# --- local mode (ticket #45) ---------------------------------------------
+# The caller is already in a Desktop session (a developer's own Windows PC,
+# or the hosted runner's own interactive desktop -- see docs/known-
+# limitations.md), so none of ssh:// mode's machinery applies: no probe, no
+# scheduled task, no fetch and no copy-back. Evidence is written straight
+# into the caller's own evidence/<run-id>/.
+
+# _run_local_mode TIMEOUT_SECONDS REPO_DIR
+# The local-mode body of cmd_run.
+_run_local_mode() {
+  local timeout_seconds="$1" repo_dir="$2"
+
+  local commit_short
+  commit_short="$(resolve_commit_short "$repo_dir")"
+  local run_id
+  run_id="$(generate_run_id "$commit_short")"
+  local evidence_dir="$repo_dir/evidence/$run_id"
+  mkdir -p "$evidence_dir"
+
+  echo "Run $run_id: target local, commit $commit_short."
+
+  local build_output build_status=0
+  build_output="$(run_local_build "$repo_dir" "$RUN_SLN_NAME")" || build_status=$?
+  printf '%s\n' "$build_output" > "$evidence_dir/build-output.log"
+  if [[ "$build_status" -ne 0 ]]; then
+    echo "exit-code: 2" > "$evidence_dir/exit-code"
+    echo "Build failed (exit $build_status). See evidence/$run_id/build-output.log." >&2
+    echo "Evidence: evidence/$run_id"
+    exit 2
+  fi
+
+  local output_log="$evidence_dir/output.log"
+  local test_status=0
+  run_local_test "$repo_dir" "$RUN_SLN_NAME" "$RUN_TEST_FILTER" "$evidence_dir" "$output_log" "$timeout_seconds"
+  test_status=$?
+
+  if [[ "$test_status" -eq 124 ]]; then
+    echo "exit-code: 4" > "$evidence_dir/exit-code"
+    echo "Timed out after ${timeout_seconds}s waiting for the Click test." >&2
+    echo "Evidence: evidence/$run_id"
+    exit 4
+  fi
+
+  if [[ "$test_status" -eq 0 ]]; then
+    echo "exit-code: 0" > "$evidence_dir/exit-code"
+    echo "Evidence: evidence/$run_id"
+    exit 0
+  else
+    echo "exit-code: 1" > "$evidence_dir/exit-code"
+    echo "A Click test failed (exit $test_status). See evidence/$run_id." >&2
+    echo "Evidence: evidence/$run_id"
+    exit 1
+  fi
+}
+
+# run_local_build REPO_DIR SLN_NAME
+# Restores and builds SLN_NAME in REPO_DIR directly (no ssh: the caller is
+# the Target). Prints the combined build output and returns its exit status.
+# The one place local mode's build step touches `dotnet`; overridden by a
+# fake in tests, the same way run_probe is for ssh:// mode's readiness
+# precheck. Needs a real .NET SDK to verify for real.
+run_local_build() {
+  local repo_dir="$1" sln_name="$2"
+  (
+    cd "$repo_dir" || exit 125
+    dotnet restore "$sln_name" 2>&1
+    status=$?
+    if [[ "$status" -ne 0 ]]; then
+      exit "$status"
+    fi
+    dotnet build "$sln_name" --configuration Release --no-restore 2>&1
+    exit $?
+  )
+}
+
+# run_local_test REPO_DIR SLN_NAME TEST_FILTER EVIDENCE_DIR OUTPUT_LOG TIMEOUT_SECONDS
+# Runs the Click tests directly, with CLICKTEST_EVIDENCE_DIR set so the test
+# project writes its screenshots and tree dumps straight into EVIDENCE_DIR
+# (the same flat layout ssh:// mode collects into). Writes combined
+# stdout/stderr to OUTPUT_LOG. Enforces TIMEOUT_SECONDS itself -- unlike
+# ssh:// mode, there is no remote exit-code file to poll for -- and returns
+# 124 (the same convention GNU coreutils' timeout(1) uses) if it is
+# exceeded, after killing the test process tree and capturing a desktop
+# screenshot the same way ssh:// mode's timeout path does (reusing
+# run_screenshot.ps1 through ssh_exec_script's own "local" branch). The one
+# place local mode's test step touches `dotnet` and the Desktop session;
+# overridden by a fake in tests. Needs a real Windows Desktop session to
+# verify for real.
+run_local_test() {
+  local repo_dir="$1" sln_name="$2" test_filter="$3" evidence_dir="$4" output_log="$5" timeout_seconds="$6"
+
+  (
+    cd "$repo_dir" || exit 125
+    CLICKTEST_EVIDENCE_DIR="$evidence_dir" dotnet test "$sln_name" --configuration Release --no-build \
+      --filter "$test_filter" --logger "trx;LogFileName=test-results.trx" \
+      --results-directory "$evidence_dir" 2>&1
+  ) > "$output_log" 2>&1 &
+  local test_pid=$!
+
+  local waited=0
+  while kill -0 "$test_pid" 2>/dev/null; do
+    if (( waited >= timeout_seconds )); then
+      _run_local_kill_test_tree "$test_pid"
+      wait "$test_pid" 2>/dev/null
+      local shot_script
+      shot_script="$(render_template "$CLICKTEST_LIB_DIR/run_screenshot.ps1" \
+        "SCREENSHOT_PATH=$evidence_dir/timeout.png" "DONE_MARKER=$evidence_dir/timeout-done.txt")"
+      ssh_exec_script "local" "$shot_script" >/dev/null 2>&1 || true
+      return 124
+    fi
+    sleep 1
+    waited=$((waited + 1))
+  done
+
+  wait "$test_pid"
+}
+
+# _run_local_kill_test_tree PID
+# Ends PID and its descendants (dotnet spawns its own testhost process,
+# which a plain `kill` on the bash job's pid would not reach) -- the same
+# "kill the still-live tree first" lesson ssh:// mode's ADR records for its
+# own timeout path. `taskkill` is Windows-only, which is fine: local mode
+# only ever runs on a Windows machine (Spec: "local mode must work on a
+# Windows machine").
+_run_local_kill_test_tree() {
+  local pid="$1"
+  taskkill //PID "$pid" //T //F >/dev/null 2>&1 || true
 }
