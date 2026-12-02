@@ -63,3 +63,73 @@ GitHub reachability from the Target at all, which keeps the Target free of any c
 collide on names — but nothing yet stops two runs from racing for the one Desktop session's
 focus and mouse at the same time; that is ticket #50's queue/lock, deliberately left out of
 this ticket.
+
+## Restore command (ticket #44): can the session be moved to the console over SSH?
+
+**Context.** Ticket #26's decision (see above) left one open point only a build could
+settle: "Whether `tscon` works when issued over SSH. If it does not, the restore command is
+the reboot alone." `clicktest restore` (ticket #44, "Restore command, and leaving Remote
+Desktop safely") needed to be built either way, so it is built to answer this question as
+soon as it is run live, not to block on it.
+
+**Decision.** `clicktest restore` first re-uses the Readiness check (`run_probe`, shared
+with `clicktest check`) rather than acting blindly:
+
+- **Already ready:** nothing is touched. No `tscon`, no reboot — just the one read-only
+  probe call. This is the path that is safe to run against a healthy, already-active
+  session with zero risk of reaching the reboot fallback.
+- **Not ready:** the session is moved to the console with
+  `tscon.exe <sessionId> /dest:console`, where `<sessionId>` is whichever session `quser`
+  reports as `Active` (console or Remote Desktop — the Spec treats them the same; see
+  `lib/clicktest/restore_judge.ps1`'s `Get-ActiveSessionId`, mirroring the
+  `bootstrap.ps1` "disconnect to console" shortcut's own session-finding logic). The
+  Readiness check is then re-run.
+- **Still not ready after that:** the Target is rebooted
+  (`shutdown.exe /r /t 0 /f`, `lib/clicktest/restore.sh`'s `reboot_target`), per ticket
+  #26's decision and the Spec's fallback ("If it cannot [be moved to the console over
+  SSH], the restore command is the reboot alone"). A reboot drops the SSH connection, so
+  readiness cannot be confirmed synchronously; the command says to run `clicktest check`
+  again once the Target is back.
+- `--target local` and a malformed address are rejected (exit 5): a local session has no
+  Remote Desktop session to restore.
+
+**Measured so far.** `clicktest restore`'s decision logic (which branch runs when, and that
+`move_session_to_console`/`reboot_target` are called exactly as many times as each branch
+implies) is unit-tested with the Readiness probe and both Target-touching functions faked
+out (`tests/clicktest/restore_test.sh`); `Get-ActiveSessionId`'s `quser`-text parsing is
+unit-tested directly under `pwsh` (`tests/clicktest/restore_judge_test.ps1`). The
+already-ready, nothing-touched path was confirmed live against the real Target
+`vm-appqapoc-01` (its Desktop session was already active): `clicktest check` reported
+`Target is ready.` immediately before the attempt.
+
+**Pending live proof — the actual open point.** Whether `tscon` issued over SSH genuinely
+reconnects a *disconnected* Remote Desktop session onto the console (as opposed to the
+"already ready, nothing to do" path just confirmed) has **not** been measured yet. Producing
+a genuinely disconnected session needs a person with a Remote Desktop client to connect,
+then disconnect without reconnecting to the console (an agent was told not to do this
+itself, to avoid risking the Target's session for other runs in progress — see
+`infra/azure/HUMAN-CHECKLIST-44.md` for the exact steps and expected output). Until that is
+run:
+
+| Open point | Answer |
+|---|---|
+| Does moving a genuinely disconnected session to the console over SSH work? | **Pending live proof.** See `infra/azure/HUMAN-CHECKLIST-44.md`, step 2. This section gets its result filled in once that checklist is run. |
+
+**If it does not work:** the restore command's "move to console" step becomes a no-op in
+practice (its own errors are swallowed; see `move_session_to_console`'s comment) and every
+restore falls straight through to the reboot — i.e. **the restore command is the reboot
+alone**, exactly the Spec's named fallback, with no code change needed: `cmd_restore`
+already re-probes after attempting the move and only declares success when the Readiness
+check actually passes again.
+
+**Considered options**
+
+- Always attempting `tscon` unconditionally, even on an already-ready session: rejected.
+  The research (`docs/research/desktop-session-over-ssh.md`) documents `tscon`'s "you can't
+  connect to the console session [as a source]" caveat but does not settle what happens when
+  the *currently active* session's own id is handed to it as source while a live agent
+  (ticket #45) may be mid-run on the same Target; gating the move behind a fresh not-ready
+  result removes that risk entirely rather than relying on `tscon` being harmless in that
+  case.
+- Refusing to run while a lock is held: ticket #50's job (the queue/lock does not exist
+  yet), deliberately left out of this ticket per its instructions.
