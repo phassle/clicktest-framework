@@ -42,7 +42,9 @@ public sealed class MainForm : Form
             Location = new Point(20, 20),
             AutoSize = true,
         };
-        ClickMeButton.Click += (_, _) => ResultLabel.Text = ClickedText;
+        // Deliberate bug (ticket #45, demo branch only): the button no
+        // longer changes the label. Never merged; see docs/adr/0004.
+        ClickMeButton.Click += (_, _) => { };
 
         Controls.Add(ClickMeButton);
         Controls.Add(ResultLabel);
