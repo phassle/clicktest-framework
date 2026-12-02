@@ -1,15 +1,16 @@
 namespace PrComment;
 
 /// <summary>The command line `dotnet run --project src/PrComment -- ...` takes.</summary>
-public sealed record CliOptions(string Repo, int PullRequestNumber, string? TrxPath, string? EvidenceUrl)
+public sealed record CliOptions(string Repo, int PullRequestNumber, string ClickTestsDir, string? TrxPath, string? EvidenceUrl)
 {
     public const string Usage =
-        "Usage: PrComment --repo <owner/name> --pr <number> [--trx <path>] [--evidence-url <url>]";
+        "Usage: PrComment --repo <owner/name> --pr <number> --click-tests-dir <path> [--trx <path>] [--evidence-url <url>]";
 
     public static CliOptions Parse(string[] args)
     {
         string? repo = null;
         int? pullRequestNumber = null;
+        string? clickTestsDir = null;
         string? trxPath = null;
         string? evidenceUrl = null;
 
@@ -27,6 +28,9 @@ public sealed record CliOptions(string Repo, int PullRequestNumber, string? TrxP
                         throw new ArgumentException($"--pr must be a number, got '{value}'.");
                     }
                     pullRequestNumber = parsed;
+                    break;
+                case "--click-tests-dir":
+                    clickTestsDir = RequireValue(args, ref i, "--click-tests-dir");
                     break;
                 case "--trx":
                     trxPath = RequireValue(args, ref i, "--trx");
@@ -49,7 +53,14 @@ public sealed record CliOptions(string Repo, int PullRequestNumber, string? TrxP
             throw new ArgumentException("--pr is required (the pull request number).");
         }
 
-        return new CliOptions(repo, pullRequestNumber.Value, trxPath, evidenceUrl);
+        if (string.IsNullOrEmpty(clickTestsDir))
+        {
+            throw new ArgumentException(
+                "--click-tests-dir is required: the directory of .cs files ClickTestCategoryReader scans for " +
+                "[Category(\"Spec-<n>\")]/[Test] bindings, since a real TRX carries no category information.");
+        }
+
+        return new CliOptions(repo, pullRequestNumber.Value, clickTestsDir, trxPath, evidenceUrl);
     }
 
     private static string RequireValue(string[] args, ref int i, string flag)

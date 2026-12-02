@@ -3,17 +3,14 @@ using System.Xml.Linq;
 namespace PrComment.Core;
 
 /// <summary>
-/// Reads <c>test-results.trx</c> (docs/run-command.md, "Evidence"). A TRX
-/// report keeps a test's method name and its [Category] attributes in
-/// <c>TestDefinitions/UnitTest</c>, joined to its pass/fail outcome in
-/// <c>Results/UnitTestResult</c> by a shared id (the definition's own
-/// <c>id</c> attribute equals the result's <c>testId</c> attribute). Falls
-/// back to the result's own <c>testName</c> (its last dot-separated segment)
-/// with no categories when a result's definition is missing, rather than
-/// throwing -- a result with no known category then simply matches no
-/// Scenario (ticket 29: "CI matches on the category and the id prefix
-/// only"), which is the same safe "no test" outcome an unmatched method name
-/// already produces.
+/// Reads <c>test-results.trx</c> (docs/run-command.md, "Evidence"): one
+/// <see cref="TrxTestResult"/> per <c>Results/UnitTestResult</c> element,
+/// with its bare method name resolved either directly from the result's own
+/// <c>testName</c> attribute (what a real NUnit3TestAdapter/vstest TRX
+/// carries there -- confirmed live while building ticket 47) or, when a
+/// result's id also has a matching <c>TestDefinitions/UnitTest</c> entry,
+/// from that entry's own <c>TestMethod/@name</c> (the same value in
+/// practice; kept as the more precise source when both are present).
 /// </summary>
 public static class TrxReader
 {
@@ -28,7 +25,7 @@ public static class TrxReader
 
         var ns = root.Name.Namespace;
 
-        var definitionsById = new Dictionary<string, (string MethodName, IReadOnlyList<string> Categories)>();
+        var methodNameById = new Dictionary<string, string>();
         foreach (var unitTest in root.Descendants(ns + "UnitTest"))
         {
             var id = (string?)unitTest.Attribute("id");
@@ -38,17 +35,11 @@ public static class TrxReader
             }
 
             var methodName = (string?)unitTest.Element(ns + "TestMethod")?.Attribute("name")
-                ?? (string?)unitTest.Attribute("name")
-                ?? string.Empty;
-
-            var categories = unitTest.Element(ns + "TestCategory")?.Elements(ns + "TestCategoryItem")
-                .Select(item => (string?)item.Attribute("TestCategory"))
-                .Where(category => !string.IsNullOrEmpty(category))
-                .Select(category => category!)
-                .ToList()
-                ?? new List<string>();
-
-            definitionsById[id] = (methodName, categories);
+                ?? (string?)unitTest.Attribute("name");
+            if (methodName is not null)
+            {
+                methodNameById[id] = methodName;
+            }
         }
 
         var results = new List<TrxTestResult>();
@@ -58,21 +49,18 @@ public static class TrxReader
             var testId = (string?)unitTestResult.Attribute("testId");
 
             string methodName;
-            IReadOnlyList<string> categories;
-            if (testId is not null && definitionsById.TryGetValue(testId, out var definition))
+            if (testId is not null && methodNameById.TryGetValue(testId, out var fromDefinition))
             {
-                methodName = definition.MethodName;
-                categories = definition.Categories;
+                methodName = fromDefinition;
             }
             else
             {
                 var testName = (string?)unitTestResult.Attribute("testName") ?? string.Empty;
                 var lastDot = testName.LastIndexOf('.');
                 methodName = lastDot >= 0 ? testName[(lastDot + 1)..] : testName;
-                categories = Array.Empty<string>();
             }
 
-            results.Add(new TrxTestResult(methodName, outcome, categories));
+            results.Add(new TrxTestResult(methodName, outcome));
         }
 
         return results;

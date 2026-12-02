@@ -82,5 +82,6 @@ jobs:
           dotnet run --project src/PrComment/PrComment.csproj --configuration Release -- \
             --repo "${{ github.repository }}" \
             --pr "${{ github.event.pull_request.number }}" \
+            --click-tests-dir tests/FrontDesk.ClickTests \
             --trx "${trx:-}" \
             --evidence-url "${EVIDENCE_ARTIFACT_URL:-}"

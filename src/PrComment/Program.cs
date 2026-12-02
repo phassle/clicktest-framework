@@ -75,7 +75,9 @@ internal static class Program
             ? TrxReader.Read(File.ReadAllText(options.TrxPath))
             : Array.Empty<TrxTestResult>();
 
-        var matches = ScenarioMatcher.Match(scenarios, testResults, category);
+        var testCategories = ReadClickTestCategories(options.ClickTestsDir);
+
+        var matches = ScenarioMatcher.Match(scenarios, testResults, testCategories, category);
         var comment = CommentRenderer.Render(specNumber, matches, options.EvidenceUrl);
 
         client.UpsertPullRequestComment(options.PullRequestNumber, comment, CommentRenderer.MarkerFor(specNumber));
@@ -133,6 +135,45 @@ internal static class Program
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Scans every <c>.cs</c> file under <paramref name="clickTestsDir"/>
+    /// for the <c>[Category(...)]</c>/<c>[Test]</c> binding (ticket 47: a
+    /// real TRX carries no category information, so this reads it from the
+    /// source instead -- see <see cref="ClickTestCategoryReader"/>). A file
+    /// that fails to read (permissions, odd encoding) is skipped rather
+    /// than failing the whole run; its tests then simply match no category
+    /// and show as "no test", the same safe fallback an unmatched method
+    /// name already produces.
+    /// </summary>
+    private static IReadOnlyDictionary<string, IReadOnlyList<string>> ReadClickTestCategories(string clickTestsDir)
+    {
+        var merged = new Dictionary<string, IReadOnlyList<string>>();
+        if (!Directory.Exists(clickTestsDir))
+        {
+            return merged;
+        }
+
+        foreach (var path in Directory.EnumerateFiles(clickTestsDir, "*.cs", SearchOption.AllDirectories))
+        {
+            string text;
+            try
+            {
+                text = File.ReadAllText(path);
+            }
+            catch (IOException)
+            {
+                continue;
+            }
+
+            foreach (var (methodName, categories) in ClickTestCategoryReader.Read(text))
+            {
+                merged[methodName] = categories;
+            }
+        }
+
+        return merged;
     }
 
     private static IEnumerable<int> MentionedIssueNumbers(string text) =>
