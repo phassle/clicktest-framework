@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
 # clicktest: the Run command (Spec issue #40, "The Run command"; tickets #42,
-# #43, #44). The caller's side is bash; the steps on the Target are
-# PowerShell, under lib/clicktest/. `check`, `run` (ssh:// mode only) and
-# `restore` are implemented. `run --target local` is a later ticket (#45): it
-# is already dispatched to below, as a placeholder, so the command line it
-# will use does not change shape.
+# #43, #44, #45). The caller's side is bash; the steps on the Target are
+# PowerShell, under lib/clicktest/. `check`, `run` (both `local` and
+# `ssh://` modes) and `restore` are all implemented.
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -25,9 +23,10 @@ Usage: clicktest <check|run|restore> [--target <local|ssh://user@host[:port]>] [
 Subcommands:
   check     The Readiness check: read-only, reports whether the Target can
             run Click tests.
-  run       Builds the caller's pushed commit on the Target and runs the
-            Click tests there (ssh:// mode only; --target local is not yet
-            implemented, ticket #45).
+  run       Builds the code and runs the Click tests. In ssh:// mode, the
+            caller's pushed commit is built on the Target. In local mode,
+            the caller's own checkout is built and tested in place
+            (uncommitted changes included), with no scheduled task.
   restore   Moves a Desktop session to the console, re-runs the Readiness
             check, and reboots the Target only if it still fails. ssh://
             only: a local session has no Remote Desktop session to restore.

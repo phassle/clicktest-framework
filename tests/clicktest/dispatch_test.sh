@@ -69,17 +69,16 @@ assert_contains "$out" "Malformed" "it says the address is malformed"
 out="$(CLICKTEST_TARGET=ssh://user@host "$clicktest" check --unknown-flag 2>&1)"; status=$?
 assert_status "5" "$status" "an unknown flag exits 5"
 
-# `run --target local` is ticket #45; it must fail clearly, not silently do
-# nothing or crash, until it is built.
-out="$("$clicktest" run --target local 2>&1)"; status=$?
-tests_run=$((tests_run + 1))
-if [[ "$status" -ne 0 ]]; then
-  echo "PASS: 'run --target local' is not yet implemented and does not pretend to succeed"
-else
-  echo "FAIL: 'run --target local' should not exit 0 before it is built"
-  failures=$((failures + 1))
-fi
-assert_contains "$out" "not yet" "'run --target local' says it is not yet implemented"
+# `run --target local` (ticket #45) is not re-dispatched here: unlike every
+# other case in this file, it does real work (dotnet restore/build/test)
+# rather than failing fast on a bad call, so it is not something a fast
+# black-box smoke test should invoke for real. Its call-level validation
+# (malformed address, bad --timeout) is identical to ssh:// mode's and
+# already covered below; its own branching (build fail/test fail/timeout/
+# pass, and that it skips the dirty-tree/unpushed-commit checks) is unit-
+# tested with dotnet faked out in tests/clicktest/run_local_cmd_test.sh, and
+# the real build-and-test is demonstrated live on the hosted runner and
+# against the Target; see the ticket's report.
 
 # ssh:// mode's own flag validation (dirty-tree/unpushed-commit/Target
 # behaviour is covered by tests/clicktest/run_test.sh's pure helpers, and
@@ -94,6 +93,13 @@ assert_contains "$out" "timeout" "it names --timeout in the error"
 
 out="$("$clicktest" run --target ssh://user@host --timeout abc 2>&1)"; status=$?
 assert_status "5" "$status" "run with a non-numeric --timeout exits 5"
+
+# `--target local`'s own call-level validation fails the same way, before it
+# ever reaches dotnet (validate_timeout_seconds runs before the local/ssh
+# branch in cmd_run).
+out="$("$clicktest" run --target local --timeout 0 2>&1)"; status=$?
+assert_status "5" "$status" "run --target local with a zero --timeout exits 5, without touching dotnet"
+assert_contains "$out" "timeout" "it names --timeout in the error"
 
 # restore's own decision logic (move to console/re-check/reboot-if-still-
 # failing) is covered by tests/clicktest/restore_test.sh with run_probe,

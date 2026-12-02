@@ -2,7 +2,10 @@ name: Trivial app click test
 
 # Ticket 41 (Spec 40, build step 1): the Outer loop for the trivial app.
 # Pinned to windows-2025 (not windows-latest), so a move to a newer image is
-# a deliberate pull request (ticket 25).
+# a deliberate pull request (ticket 25). Ticket 45 switched this from calling
+# dotnet directly to `clicktest run --target local`, so the Outer loop runs
+# the same command as the Inner loop's `ssh://` mode from a Mac, and leaves
+# the same Evidence shape (docs/run-command.md).
 
 on:
   pull_request:
@@ -28,34 +31,19 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
-      - name: Restore
-        run: dotnet restore TrivialApp.sln
+      # Unit tests need no Desktop session, so they are not part of the Run
+      # command's own seam (Spec, "Testing Decisions"): run directly here.
+      - name: Unit tests
+        run: dotnet test tests/TrivialApp.UnitTests/TrivialApp.UnitTests.csproj --configuration Release
 
-      - name: Build
-        run: dotnet build TrivialApp.sln --configuration Release --no-restore
+      - name: Run the Click tests (clicktest run --target local)
+        shell: bash
+        run: bash ./clicktest run --target local
 
-      - name: Test (unit tests and the Click test)
-        run: >
-          dotnet test TrivialApp.sln
-          --configuration Release
-          --no-build
-          --logger "trx;LogFileName=test-results.trx"
-          --results-directory "${{ runner.temp }}/trx"
-        env:
-          CLICKTEST_EVIDENCE_DIR: ${{ runner.temp }}/evidence
-
-      - name: Upload the screenshot (and any failure UI tree dump)
+      - name: Upload the Evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: click-test-evidence
-          path: ${{ runner.temp }}/evidence
-          if-no-files-found: warn
-
-      - name: Upload the TRX report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: trx-report
-          path: ${{ runner.temp }}/trx
+          path: evidence
           if-no-files-found: warn

@@ -150,6 +150,19 @@ git -C "$tmp_repo" commit -q --allow-empty -m "second, not pushed"
 second_commit="$(git -C "$tmp_repo" rev-parse HEAD)"
 assert_false 'git_commit_is_pushed "$second_commit" "$tmp_repo"' "git_commit_is_pushed is false for a commit only on a local branch"
 
+# --- resolve_commit_short (ticket #45: local mode's run id still carries a
+# commit, but must not fail the whole run just because REPO_DIR has no git
+# history -- local mode tests the checkout as it is).
+
+result="$(resolve_commit_short "$tmp_repo")"
+expected_short="$(git -C "$tmp_repo" rev-parse --short HEAD)"
+assert_eq "$expected_short" "$result" "resolve_commit_short returns HEAD's short sha for a real git repo"
+
+tmp_nogit="$(mktemp -d)"
+result="$(resolve_commit_short "$tmp_nogit")"
+assert_eq "nogit" "$result" "resolve_commit_short falls back to 'nogit' when REPO_DIR is not a git repository"
+rm -rf "$tmp_nogit"
+
 # --- schtasks_create_command ---
 
 cmd="$(schtasks_create_command "clicktest-demo" "C:/clicktest/runs/demo/wrapper.ps1")"
