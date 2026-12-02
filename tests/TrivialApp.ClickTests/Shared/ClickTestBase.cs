@@ -81,14 +81,53 @@ public abstract class ClickTestBase
 
     private static void WriteElement(TextWriter writer, AutomationElement element, int depth)
     {
+        // Ticket 45: a single property can throw for a single element (seen
+        // live on the hosted runner: UIA3 refused AutomationId on one
+        // element with "property ... is not supported") without the whole
+        // element, or the rest of the tree, being unreadable. The original
+        // version let that exception escape WriteElement entirely, which
+        // DumpUiTreeOnFailure's own try/catch then turned into a one-line
+        // "Could not dump the UI tree: ..." in place of any tree at all --
+        // exactly the failure this ticket's deliberate bug exists to catch,
+        // so a dump that cannot fail on one element is what the acceptance
+        // criterion ("writes a dump of the UI Automation tree") needs. Each
+        // property below is read independently, so one unreadable property
+        // shows as "<unavailable: ...>" instead of hiding every other
+        // property and every other element.
         var indent = new string(' ', depth * 2);
         writer.WriteLine(
-            $"{indent}{element.ControlType} Name=\"{element.Name}\" AutomationId=\"{element.AutomationId}\" " +
-            $"Enabled={element.IsEnabled} Bounds={element.BoundingRectangle}");
+            $"{indent}{ReadProperty(() => element.ControlType)} " +
+            $"Name=\"{ReadProperty(() => element.Name)}\" " +
+            $"AutomationId=\"{ReadProperty(() => element.AutomationId)}\" " +
+            $"Enabled={ReadProperty(() => element.IsEnabled)} " +
+            $"Bounds={ReadProperty(() => element.BoundingRectangle)}");
 
-        foreach (var child in element.FindAllChildren())
+        AutomationElement[] children;
+        try
+        {
+            children = element.FindAllChildren();
+        }
+        catch (Exception ex)
+        {
+            writer.WriteLine($"{indent}  <could not enumerate children: {ex.Message}>");
+            return;
+        }
+
+        foreach (var child in children)
         {
             WriteElement(writer, child, depth + 1);
+        }
+    }
+
+    private static string ReadProperty<T>(Func<T> read)
+    {
+        try
+        {
+            return read()?.ToString() ?? "null";
+        }
+        catch (Exception ex)
+        {
+            return $"<unavailable: {ex.Message}>";
         }
     }
 
