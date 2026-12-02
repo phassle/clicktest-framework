@@ -29,6 +29,18 @@ jobs:
       - name: Script tests (bash and PowerShell)
         run: bash tests/run.sh
 
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      # FrontDesk.Core's logic (clock, data access, search -- Spec 40, "The
+      # app's logic behind the forms") is a plain net8.0 project built with
+      # TDD precisely so this runs here, on the same runner as the script
+      # tests, with no Windows Desktop session needed (ticket 46).
+      - name: Front desk logic unit tests (dotnet test)
+        run: dotnet test tests/FrontDesk.Core.Tests/FrontDesk.Core.Tests.csproj --configuration Release
+
       - name: Lint the workflows
         run: |
           bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash) 1.7.7

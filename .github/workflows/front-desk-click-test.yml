@@ -1,0 +1,55 @@
+name: Front desk app click test
+
+# Ticket 41 built this for the trivial app (Spec 40, build step 1); ticket 46
+# retired the trivial app and replaced it with the front desk app, carrying
+# this workflow's own shape over unchanged (same job, same steps, same
+# pinned image). Pinned to windows-2025 (not windows-latest), so a move to a
+# newer image is a deliberate pull request (ticket 25). Runs the same
+# `clicktest run --target local` the Inner loop's `ssh://` mode also runs
+# (docs/run-command.md), so the Outer loop and a developer's own machine
+# leave the same Evidence shape.
+
+on:
+  pull_request:
+  push:
+    branches:
+      - 'ticket-**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  click-test:
+    runs-on: windows-2025
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      # Unit tests need no Desktop session, so they are not part of the Run
+      # command's own seam (Spec, "Testing Decisions"): run directly here.
+      # FrontDesk.UnitTests is Windows-targeted (it constructs real Forms);
+      # FrontDesk.Core.Tests (the search/clock/data-access logic) already
+      # runs on every push via checks.yml's Mac/Linux-side `dotnet test`, so
+      # it is not repeated here.
+      - name: Unit tests (AutomationId)
+        run: dotnet test tests/FrontDesk.UnitTests/FrontDesk.UnitTests.csproj --configuration Release
+
+      - name: Run the Click tests (clicktest run --target local)
+        shell: bash
+        run: bash ./clicktest run --target local
+
+      - name: Upload the Evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: click-test-evidence
+          path: evidence
+          if-no-files-found: warn

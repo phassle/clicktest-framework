@@ -24,8 +24,8 @@ readonly RUN_DEFAULT_TIMEOUT_SECONDS=600
 readonly RUN_POLL_INTERVAL_SECONDS=3
 readonly RUN_SHOT_WAIT_SECONDS=30
 readonly RUN_REMOTE_BASE_DIR='C:/clicktest/runs'
-readonly RUN_SLN_NAME='TrivialApp.sln'
-readonly RUN_TEST_FILTER='FullyQualifiedName~TrivialApp.ClickTests'
+readonly RUN_SLN_NAME='FrontDesk.sln'
+readonly RUN_TEST_FILTER='FullyQualifiedName~FrontDesk.ClickTests'
 
 # generate_run_id COMMIT_SHORT_SHA [TIMESTAMP] [RANDOM_SUFFIX]
 # The run id (Spec, "The Run command": "the UTC start time, the short commit
