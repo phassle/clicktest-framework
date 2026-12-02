@@ -357,12 +357,21 @@ _run_handle_timeout() {
     shot_waited=$((shot_waited + 1))
   done
 
-  ssh_exec "$target" "schtasks /end /tn $task_name" >/dev/null 2>&1 || true
+  # Kill the process tree *before* ending the task, not after: `schtasks
+  # /end` kills only the task's own directly-launched process (the
+  # PowerShell host running run_wrapper.ps1), not its dotnet/testhost
+  # descendants. Ending the task first was tried and measured live (ticket
+  # #43): it let `taskkill /PID <pid> /T /F` run against an already-dead
+  # parent, which silently failed to reach the grandchildren, so a hung
+  # dotnet/testhost pair outlived the "killed" run until its own sleep
+  # happened to finish minutes later. Killing the still-live tree first,
+  # then ending/deleting the task, does not have that race.
   local pid
   pid="$(remote_read_file "$target" "$pid_file")"
   if [[ -n "$pid" ]]; then
     ssh_exec "$target" "taskkill /PID $pid /T /F" >/dev/null 2>&1 || true
   fi
+  ssh_exec "$target" "schtasks /end /tn $task_name" >/dev/null 2>&1 || true
 
   scp_fetch_evidence "$target" "$shot_path" "$evidence_dir/timeout.png" >/dev/null 2>&1 || true
   scp_fetch_evidence "$target" "$output_log" "$evidence_dir/output.log" >/dev/null 2>&1 || true
