@@ -189,6 +189,13 @@
       "source": "mattpocock/skills",
       "sourceType": "github"
     },
+    "spec-to-scenarios": {
+      "commit": "6c08e8df4de61c0a2f672c2cf6c3a38f9aa76da6",
+      "computedHash": "e0ef3ccf8f25e11b58e71be667528081706c0824b607ddddb2155f687678fb98",
+      "skillPath": "skills/other/spec-to-scenarios/SKILL.md",
+      "source": "phassle/skills",
+      "sourceType": "github"
+    },
     "tdd": {
       "commit": "fe3b143d813e0d9f0b22531e4e4c5f239745d643",
       "computedHash": "e3e0f78ff1c2d52ffefa0378baa1e80e129d359288cf9a56f4e59afcd2aac86c",
