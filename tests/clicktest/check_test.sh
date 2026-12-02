@@ -113,6 +113,18 @@ else
 fi
 assert_contains "$out" "Malformed" "cmd_check's malformed-address message says so"
 
+# A Windows Target ends its lines with CRLF.
+report=$'READY=true\r\nRESOLUTION=1024x768\r\n'
+parse_readiness_report "$report"
+assert_eq "true" "$READINESS_READY" "parse_readiness_report strips the CR of a CRLF report"
+assert_eq "1024x768" "$READINESS_RESOLUTION" "parse_readiness_report strips the CR from RESOLUTION="
+
+# The probe exits non-zero for a Target that answered "not ready". That is a
+# reached Target with reasons, not an unreachable one.
+result="$(run_check_with_fake_probe 'printf "READY=false\nRESOLUTION=800x600\nREASON=git is not installed.\n"; return 1' "ssh://agent@host")"
+assert_eq "3" "${result%%$'\n'*}" "a not-ready report with a failing probe exits 3"
+assert_contains "$result" "git is not installed." "a not-ready report with a failing probe still lists the reasons"
+
 echo
 echo "$tests_run tests, $failures failures"
 [[ "$failures" -eq 0 ]]

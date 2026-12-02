@@ -15,6 +15,7 @@ parse_readiness_report() {
   READINESS_REASONS=()
   local line
   while IFS= read -r line; do
+    line="${line%$'\r'}" # a Windows Target ends its lines with CRLF
     case "$line" in
       READY=*) READINESS_READY="${line#READY=}" ;;
       RESOLUTION=*) READINESS_RESOLUTION="${line#RESOLUTION=}" ;;
@@ -36,8 +37,15 @@ run_probe() {
   local probe_script
   probe_script="$(cat "$CLICKTEST_LIB_DIR/judge.ps1" "$CLICKTEST_LIB_DIR/probe.ps1")"
 
+  # Windows PowerShell 5.1 ships with every Windows machine; PowerShell 7
+  # (pwsh) does not, and a Target is not required to have it. The script is
+  # read whole from stdin, because `-Command -` parses stdin line by line.
+  local run_stdin='[Console]::In.ReadToEnd() | Invoke-Expression'
+
   if [[ "$target" == "local" ]]; then
-    pwsh -NoProfile -NonInteractive -Command - <<< "$probe_script"
+    local shell="powershell"
+    command -v powershell >/dev/null 2>&1 || shell="pwsh"
+    "$shell" -NoProfile -NonInteractive -Command "$run_stdin" <<< "$probe_script"
     return $?
   fi
 
@@ -49,7 +57,7 @@ run_probe() {
   [[ "$hostport" == *:* ]] && port="${hostport##*:}"
 
   ssh -o BatchMode=yes -o ConnectTimeout=10 -p "$port" "$user@$host" \
-    pwsh -NoProfile -NonInteractive -Command - <<< "$probe_script"
+    "powershell -NoProfile -NonInteractive -Command \"$run_stdin\"" <<< "$probe_script"
 }
 
 # cmd_check TARGET_FLAG
@@ -68,15 +76,19 @@ cmd_check() {
     exit 5
   fi
 
-  local report
-  if ! report="$(run_probe "$target")"; then
-    echo "Could not reach the Target at '$target'." >&2
-    exit 3
-  fi
+  # The probe exits non-zero both when the Target is not ready and when it
+  # cannot be reached. The report tells them apart: a Target that answered
+  # with a report was reached.
+  local report probe_status=0
+  report="$(run_probe "$target")" || probe_status=$?
 
   if ! parse_readiness_report "$report"; then
-    echo "The Target at '$target' returned no readiness report. Raw output:" >&2
-    echo "$report" >&2
+    if [[ -z "$report" ]]; then
+      echo "Could not reach the Target at '$target'." >&2
+    else
+      echo "The Target at '$target' returned no readiness report (probe exit $probe_status). Raw output:" >&2
+      echo "$report" >&2
+    fi
     exit 3
   fi
 
@@ -89,7 +101,7 @@ cmd_check() {
 
   echo "Target is not ready:" >&2
   local reason
-  for reason in "${READINESS_REASONS[@]}"; do
+  for reason in ${READINESS_REASONS[@]+"${READINESS_REASONS[@]}"}; do
     echo "  - $reason" >&2
   done
   exit 3
