@@ -7,7 +7,9 @@ name: Front desk app click test
 # newer image is a deliberate pull request (ticket 25). Runs the same
 # `clicktest run --target local` the Inner loop's `ssh://` mode also runs
 # (docs/run-command.md), so the Outer loop and a developer's own machine
-# leave the same Evidence shape.
+# leave the same Evidence shape. Ticket 47 added the last two steps: they
+# post the Scenario-results comment on the pull request, from the Spec
+# behind it and the TRX report `clicktest run` just produced.
 
 on:
   pull_request:
@@ -18,6 +20,12 @@ on:
 
 permissions:
   contents: read
+  # Only the comment step needs this (ticket 47); every other step above it
+  # only reads. GITHUB_TOKEN already drops to read-only on a fork's
+  # pull_request run regardless of this block, which is why that step also
+  # guards itself with an explicit `if:` below -- fork PRs are out of scope
+  # (see docs/adr/0008-pr-comment-per-scenario.md).
+  pull-requests: write
 
 jobs:
   click-test:
@@ -47,9 +55,32 @@ jobs:
         run: bash ./clicktest run --target local
 
       - name: Upload the Evidence
+        id: upload-evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: click-test-evidence
           path: evidence
           if-no-files-found: warn
+
+      # Ticket 47: one comment per pull request, one row per Scenario of the
+      # Spec behind it (id, name, Given/When/Then, result, a link to the
+      # Evidence), found again and updated on every push. Runs even when the
+      # Click test step above failed (`if: always()`), so a red Scenario
+      # still gets its row and its Evidence link; skipped entirely for a
+      # fork's pull_request run (out of scope -- the forwarded GITHUB_TOKEN
+      # there cannot write a comment anyway) and for push/workflow_dispatch
+      # runs, which have no pull request to comment on.
+      - name: Comment the Scenario results on the pull request
+        if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVIDENCE_ARTIFACT_URL: ${{ steps.upload-evidence.outputs.artifact-url }}
+        run: |
+          trx="$(find evidence -maxdepth 2 -name 'test-results.trx' 2>/dev/null | head -n1 || true)"
+          dotnet run --project src/PrComment/PrComment.csproj --configuration Release -- \
+            --repo "${{ github.repository }}" \
+            --pr "${{ github.event.pull_request.number }}" \
+            --trx "${trx:-}" \
+            --evidence-url "${EVIDENCE_ARTIFACT_URL:-}"

@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Plain net8.0 console app: shells out to the `gh` CLI (already on the
+         hosted runner's PATH, and whatever the caller already uses to
+         authenticate) rather than talking to the GitHub API directly, the
+         same way this repo's bash scripts already use `gh` for anything
+         issue/PR-shaped. This project is the "Target-touching" half of
+         ticket 47 (GitHubClient.cs), not unit tested, the same way
+         lib/clicktest's ssh/scp-touching functions are not, plus the CLI
+         entry point (Program.cs) that wires PrComment.Core's pure logic to
+         it. -->
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>PrComment</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PrComment.Core\PrComment.Core.csproj" />
+  </ItemGroup>
+
+</Project>
