@@ -10,7 +10,14 @@
          repo's build agents are not all Windows. The app still only runs on
          Windows. -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
-    <RootNamespace>TrivialApp</RootNamespace>
+    <RootNamespace>FrontDesk</RootNamespace>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The logic behind this thin form: member search, the clock, and the
+         fixture database reader (Spec 40, "The app's logic behind the
+         forms"). -->
+    <ProjectReference Include="..\FrontDesk.Core\FrontDesk.Core.csproj" />
+  </ItemGroup>
 
 </Project>

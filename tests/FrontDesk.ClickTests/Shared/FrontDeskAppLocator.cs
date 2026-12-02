@@ -1,15 +1,15 @@
-namespace TrivialApp.ClickTests.Shared;
+namespace FrontDesk.ClickTests.Shared;
 
 /// <summary>
-/// Finds the trivial app's built .exe. The project reference to TrivialApp
+/// Finds the front desk app's built .exe. The project reference to FrontDesk
 /// copies it next to this test project's own output, so the default is the
-/// test binary's own directory. TRIVIALAPP_EXE overrides it for a build
+/// test binary's own directory. FRONTDESK_EXE overrides it for a build
 /// layout this does not anticipate.
 /// </summary>
-public static class TrivialAppLocator
+public static class FrontDeskAppLocator
 {
-    private const string EnvironmentVariableName = "TRIVIALAPP_EXE";
-    private const string ExeFileName = "TrivialApp.exe";
+    private const string EnvironmentVariableName = "FRONTDESK_EXE";
+    private const string ExeFileName = "FrontDesk.exe";
 
     public static string ResolveExePath()
     {

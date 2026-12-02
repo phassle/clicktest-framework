@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <IsPackable>false</IsPackable>
-    <RootNamespace>TrivialApp.ClickTests</RootNamespace>
+    <RootNamespace>FrontDesk.ClickTests</RootNamespace>
   </PropertyGroup>
 
   <ItemGroup>
@@ -22,7 +22,18 @@
          binaries (a Click test launches the built app, not its own copy of
          the code). Not referenced for its types: Click tests assert against
          literal, user-facing text, never against the app's own constants. -->
-    <ProjectReference Include="..\..\src\TrivialApp\TrivialApp.csproj" />
+    <ProjectReference Include="..\..\src\FrontDesk\FrontDesk.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Each Click test copies the fixture to a temporary file and starts
+         the app against the copy (Spec 40, "The front desk app"). Copied
+         next to the test binaries so FixtureDatabase can find it without an
+         environment variable in the common case; see FixtureDatabase.cs. -->
+    <None Include="..\..\fixtures\front-desk\front-desk.db">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>fixtures\front-desk\front-desk.db</Link>
+    </None>
   </ItemGroup>
 
 </Project>

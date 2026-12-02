@@ -1,6 +1,6 @@
 using NUnit.Framework;
 
-namespace TrivialApp.UnitTests;
+namespace FrontDesk.UnitTests;
 
 /// <summary>
 /// Tests the rule checker itself, independent of any real app form, so the

@@ -7,7 +7,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <IsPackable>false</IsPackable>
-    <RootNamespace>TrivialApp.UnitTests</RootNamespace>
+    <RootNamespace>FrontDesk.UnitTests</RootNamespace>
   </PropertyGroup>
 
   <ItemGroup>
@@ -17,7 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\TrivialApp\TrivialApp.csproj" />
+    <ProjectReference Include="..\..\src\FrontDesk\FrontDesk.csproj" />
   </ItemGroup>
 
 </Project>

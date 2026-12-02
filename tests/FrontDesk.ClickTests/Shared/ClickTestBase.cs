@@ -6,29 +6,45 @@ using FlaUI.UIA3;
 using NUnit.Framework;
 using NUnit.Framework.Interfaces;
 
-namespace TrivialApp.ClickTests.Shared;
+namespace FrontDesk.ClickTests.Shared;
 
 /// <summary>
-/// One shared base class for every Click test against the trivial app
-/// (ticket 34's page-object pattern): it starts the app, hands the test the
-/// main window's page object, then takes the Evidence and closes the app. A
-/// Click test itself holds no AutomationId, no FlaUI call and no wait.
+/// One shared base class for every Click test against the front desk app
+/// (ticket 34's page-object pattern, lifted from the trivial app's own
+/// ClickTestBase by ticket 46): it copies the fixture database to a
+/// temporary file, starts the app against the copy with a fixed "today"
+/// (Spec 40: "Each Click test copies the fixture to a temporary file and
+/// starts the app against the copy"), hands the test the main window's page
+/// object, then takes the Evidence, closes the app and deletes the
+/// temporary copy. A Click test itself holds no AutomationId, no FlaUI call
+/// and no wait.
 /// </summary>
 public abstract class ClickTestBase
 {
+    /// <summary>
+    /// Every Scenario this ticket covers (AS-1, AS-4, AS-5, AS-6) is given
+    /// as "Given the front desk app is open on 2026-01-15" (Spec 40,
+    /// "Scenarios"): one fixed date is all any of them need.
+    /// </summary>
+    public const string FixtureToday = "2026-01-15";
+
     private Application? _app;
     private UIA3Automation? _automation;
+    private string? _fixtureDbPath;
 
-    protected TrivialAppWindow MainWindow { get; private set; } = null!;
+    protected FrontDeskWindow MainWindow { get; private set; } = null!;
 
     [SetUp]
     public void StartApp()
     {
         _automation = new UIA3Automation();
-        _app = Application.Launch(TrivialAppLocator.ResolveExePath());
+        _fixtureDbPath = FixtureDatabase.CopyToTempFile();
+        _app = Application.Launch(
+            FrontDeskAppLocator.ResolveExePath(),
+            $"--database \"{_fixtureDbPath}\" --today {FixtureToday}");
 
         var window = ClickTestWait.ForMainWindow(_app, _automation);
-        MainWindow = new TrivialAppWindow(window);
+        MainWindow = new FrontDeskWindow(window);
     }
 
     [TearDown]
@@ -43,6 +59,25 @@ public abstract class ClickTestBase
         {
             CloseApp();
             _automation?.Dispose();
+            DeleteFixtureCopy();
+        }
+    }
+
+    private void DeleteFixtureCopy()
+    {
+        if (_fixtureDbPath is null)
+        {
+            return;
+        }
+
+        try
+        {
+            File.Delete(_fixtureDbPath);
+        }
+        catch (IOException)
+        {
+            // Best-effort: a stray temp file is harmless, and never worth
+            // failing an otherwise-passed test over.
         }
     }
 
