@@ -12,6 +12,7 @@ $PID | Out-File -FilePath '{{PID_FILE}}' -Encoding ascii -NoNewline
 Set-Location '{{REMOTE_DIR}}'
 $env:CLICKTEST_EVIDENCE_DIR = '{{EVIDENCE_DIR}}'
 New-Item -ItemType Directory -Force -Path $env:CLICKTEST_EVIDENCE_DIR | Out-Null
-dotnet test '{{SLN_NAME}}' --configuration Release --no-build --filter "{{TEST_FILTER}}" --logger "trx;LogFileName=test-results.trx" --results-directory '{{TRX_DIR}}' *> '{{OUTPUT_LOG}}'
+dotnet test '{{SLN_NAME}}' --configuration Release --no-build --filter "{{TEST_FILTER}}" --logger "trx;LogFileName=test-results.trx" --results-directory '{{TRX_DIR}}' 2>&1 |
+  Out-File -LiteralPath '{{OUTPUT_LOG}}' -Encoding utf8
 $code = $LASTEXITCODE
 Set-Content -LiteralPath '{{EXITCODE_FILE}}' -Value $code -NoNewline
