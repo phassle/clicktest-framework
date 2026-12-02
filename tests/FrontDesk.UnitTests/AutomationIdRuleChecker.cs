@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace TrivialApp.UnitTests;
+namespace FrontDesk.UnitTests;
 
 /// <summary>
 /// Enforces Spec 40's AutomationId rules (ticket 31). In WinForms the
@@ -13,8 +13,10 @@ namespace TrivialApp.UnitTests;
 /// A Label that is a fixed caption, not data a user reads, is exempt: set its
 /// Tag to the literal string "caption" to opt it out.
 /// This checker has no WinForms-specific dependency beyond <see cref="Form"/>
-/// and <see cref="Control"/>, so a later ticket can lift it into a shared test
-/// project once a second form (the front desk app) needs it too.
+/// and <see cref="Control"/>. Ticket 41 wrote it for the trivial app's
+/// MainForm; ticket 46 lifted it, unchanged, into this project
+/// (FrontDesk.UnitTests) when the front desk app's FrontDeskForm became its
+/// second caller.
 /// </remarks>
 public static class AutomationIdRuleChecker
 {

@@ -209,24 +209,26 @@ A `click-test` skill holds these scripts and the rules above. No MCP server is b
 
 The app under test is a **front desk app** for check-in, built as WinForms on .NET 8 so it feels like the legacy apps teams maintain. It gets three features, in this order:
 
-1. Search for a member by name.
+1. Search for a member by name. **Built** ([#46](https://github.com/phassle/App-QA-POC/issues/46)).
 2. See the member's subscription status.
 3. Check the member in.
 
-Until it exists, a **trivial app** stands in: one button that changes a label. It proves the loops work before the real app is built.
+It reads a checked-in fixture database directly (plain SQL, no ORM; see `fixtures/front-desk/NOTE.md` and [ADR 0005](docs/adr/0005-front-desk-data-source-and-ui-framework.md) for why that fixture is a mock, not beefcake's own seed), and takes `--database <path>` and `--today <YYYY-MM-DD>` so a Click test sees the same data every run.
+
+A **trivial app** stood in before it: one button that changes a label, used to prove the loops work ([#41](https://github.com/phassle/App-QA-POC/issues/41)). It has been retired now that the front desk app exists.
 
 ## What works today
 
-Last updated 2 December 2026.
+Last updated 3 December 2026.
 
 | Step | Ticket | State |
 |---|---|---|
-| Trivial app with one Click test, green on the hosted runner | [#41](https://github.com/phassle/App-QA-POC/issues/41) | Done. Green 10 times in a row |
+| Trivial app with one Click test, green on the hosted runner | [#41](https://github.com/phassle/App-QA-POC/issues/41) | Done, then retired by #46 once the front desk app replaced it |
 | An Azure Target that passes the Readiness check | [#42](https://github.com/phassle/App-QA-POC/issues/42) | The machine exists and passes. Three checks remain |
 | `clicktest run` over SSH | [#43](https://github.com/phassle/App-QA-POC/issues/43) | Done. Green from a Mac against the Target |
 | Restore command, and leaving Remote Desktop safely | [#44](https://github.com/phassle/App-QA-POC/issues/44) | In progress |
 | A deliberate bug turns both loops red | [#45](https://github.com/phassle/App-QA-POC/issues/45) | Done. `clicktest run --target local` built; both loops demonstrated red, then green |
-| Front desk app: search for a member | [#46](https://github.com/phassle/App-QA-POC/issues/46) | Not started |
+| Front desk app: search for a member | [#46](https://github.com/phassle/App-QA-POC/issues/46) | Done. Four Click tests (AS-1, AS-4, AS-5, AS-6), fixture is a mock (see known limitations) |
 | Pull request comment per Scenario | [#47](https://github.com/phassle/App-QA-POC/issues/47) | Not started |
 | Explore scripts and the `click-test` skill | [#48](https://github.com/phassle/App-QA-POC/issues/48) | Not started |
 | Subscription status, built by an agent alone | [#49](https://github.com/phassle/App-QA-POC/issues/49) | Not started |
@@ -268,16 +270,17 @@ export CLICKTEST_TARGET=ssh://<user>@<host>
 
 It prints the screen resolution and `Target is ready.`, or the reasons it is not.
 
-Run the script tests on a Mac:
+Run the script tests, and the front desk app's logic unit tests, on a Mac:
 
 ```bash
 bash tests/run.sh
+dotnet test tests/FrontDesk.Core.Tests/FrontDesk.Core.Tests.csproj
 ```
 
-Run the trivial app's tests on a Windows machine with a desktop:
+Run every test, including the Windows-only AutomationId check, on a Windows machine with a desktop:
 
 ```bash
-dotnet test TrivialApp.sln
+dotnet test FrontDesk.sln
 ```
 
 ## Where things are
@@ -285,10 +288,13 @@ dotnet test TrivialApp.sln
 | Path | What it holds |
 |---|---|
 | `clicktest`, `lib/clicktest/` | The Run command and the Readiness check |
-| `src/TrivialApp/` | The one-button app |
-| `tests/TrivialApp.ClickTests/` | The Click test, the page object and the shared wait helper |
-| `tests/TrivialApp.UnitTests/` | The test that checks the controls' names |
-| `tests/clicktest/`, `tests/azure/` | Tests for the scripts |
+| `src/FrontDesk/` | The front desk app (thin WinForms forms) |
+| `src/FrontDesk.Core/` | Its logic: the clock, the fixture data reader, member search -- a plain `net8.0` project, so `dotnet test` runs on a Mac |
+| `tests/FrontDesk.Core.Tests/` | Unit tests for that logic (TDD) |
+| `tests/FrontDesk.ClickTests/` | The Click tests, the page objects and the shared base class/wait helper/Evidence capture |
+| `tests/FrontDesk.UnitTests/` | The test that checks every form's controls' `AutomationId` names |
+| `fixtures/front-desk/` | The checked-in fixture database, its build script, and the note on why it is a mock |
+| `tests/clicktest/`, `tests/azure/`, `tests/fixtures/` | Tests for the scripts and the fixture |
 | `.github/workflows/` | The Outer loop |
 | `infra/azure/` | Scripts that create a Target in Azure, with their own README |
 | `docs/adr/` | One record per decision, with the reason and the rejected options |

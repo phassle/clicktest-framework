@@ -1,4 +1,4 @@
-namespace TrivialApp.ClickTests.Shared;
+namespace FrontDesk.ClickTests.Shared;
 
 /// <summary>
 /// Where a Click test writes its Evidence (screenshot, UI tree dump). The Run

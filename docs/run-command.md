@@ -57,7 +57,7 @@ evidence/<run-id>/
   timeout.png          the desktop, only on a timeout (exit 4)
 ```
 
-The test project writes the per-test files itself (`tests/TrivialApp.ClickTests/Shared/ClickTestBase.cs`): it learns the folder from the `CLICKTEST_EVIDENCE_DIR` environment variable, which `clicktest run` sets, so the capture is identical in both modes.
+The test project writes the per-test files itself (`tests/FrontDesk.ClickTests/Shared/ClickTestBase.cs`): it learns the folder from the `CLICKTEST_EVIDENCE_DIR` environment variable, which `clicktest run` sets, so the capture is identical in both modes.
 
 **In practice, the screenshot and the tree dump can also show up a second time, nested.** vstest's own TRX attachment handling (`TestContext.AddTestAttachment`) sometimes relocates the file it is handed into its own results-directory attachment folder (observed live on the hosted runner while building ticket #45; not always, and not reproduced the same way twice against the Target). `clicktest run` never discards whatever lands there: both modes copy that folder back under `evidence/<run-id>/` as well, so the files named above are always present, sometimes alongside a `<machine-name>_<run-id>/In/<guid>/...` folder holding a second copy of the same screenshot or tree dump. Harmless, just not perfectly flat; see `docs/known-limitations.md`.
 

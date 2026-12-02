@@ -2,7 +2,7 @@ using FlaUI.Core;
 using FlaUI.Core.AutomationElements;
 using FlaUI.Core.Tools;
 
-namespace TrivialApp.ClickTests.Shared;
+namespace FrontDesk.ClickTests.Shared;
 
 /// <summary>
 /// The one shared helper every Click test waits through (ticket 30's flaky
