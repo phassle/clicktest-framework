@@ -101,6 +101,21 @@ out="$("$clicktest" run --target local --timeout 0 2>&1)"; status=$?
 assert_status "5" "$status" "run --target local with a zero --timeout exits 5, without touching dotnet"
 assert_contains "$out" "timeout" "it names --timeout in the error"
 
+# Ticket #50: --wait's own call-level validation (validate_wait_minutes runs
+# before the lock is ever attempted, the same way --timeout's does); the
+# queue/lock's own behaviour is unit-tested in tests/clicktest/lock_cmd_test.sh
+# and tests/clicktest/run_cmd_test.sh, and demonstrated live against a real
+# Target.
+out="$("$clicktest" run --target ssh://user@host --wait 0 2>&1)"; status=$?
+assert_status "5" "$status" "run with a zero --wait exits 5"
+assert_contains "$out" "wait" "it names --wait in the error"
+
+out="$("$clicktest" run --target ssh://user@host --wait abc 2>&1)"; status=$?
+assert_status "5" "$status" "run with a non-numeric --wait exits 5"
+
+out="$("$clicktest" run --wait 2>&1)"; status=$?
+assert_status "5" "$status" "run with --wait but no value exits 5"
+
 # restore's own decision logic (move to console/re-check/reboot-if-still-
 # failing) is covered by tests/clicktest/restore_test.sh with run_probe,
 # move_session_to_console and reboot_target faked out; here only the
@@ -115,6 +130,20 @@ assert_contains "$out" "Malformed" "it says the address is malformed"
 
 out="$("$clicktest" restore 2>&1)"; status=$?
 assert_status "5" "$status" "restore with neither --target nor CLICKTEST_TARGET exits 5"
+
+# Ticket #50: --force is a recognised flag (not "Unknown option"), even
+# though this call still exits 5 for the pre-existing "--target local has no
+# Remote Desktop session" reason, which runs before the lock/force check.
+out="$("$clicktest" restore --target local --force 2>&1)"; status=$?
+assert_status "5" "$status" "restore --target local --force still exits 5 (local has no session to restore)"
+assert_contains "$out" "local" "it still names 'local', not an 'Unknown option' complaint about --force"
+tests_run=$((tests_run + 1))
+if [[ "$out" == *"Unknown option"* ]]; then
+  echo "FAIL: --force should be a recognised flag"
+  failures=$((failures + 1))
+else
+  echo "PASS: --force is parsed as a recognised flag"
+fi
 
 echo
 echo "$tests_run tests, $failures failures"

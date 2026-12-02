@@ -1,15 +1,24 @@
 #!/usr/bin/env bash
-# Unit tests for cmd_run's own branching, with run_probe faked out the same
-# way tests/clicktest/check_test.sh fakes it for cmd_check -- no network and
-# no Target. This covers the readiness-precheck exits (3): an unreachable
-# Target, a not-ready Target, and specifically a disconnected Desktop
-# session, which must name the restore command (Spec acceptance criterion;
-# this path cannot be produced live without a Remote Desktop connection, so
-# it is proven here instead -- see the ticket's report).
+# Unit tests for cmd_run's own branching, with run_probe and every
+# Target-touching lock.sh/common.sh primitive faked out -- no network and no
+# Target. Ticket #50 moved the Readiness check to run after the lock is
+# taken (fetching and building now happen first, outside the lock), so
+# reaching the readiness-precheck exits (3) below needs the fetch, build and
+# lock steps to succeed first; set_fake_remote_primitives below fakes those
+# out generically so these tests stay about the Readiness-check branching
+# they always were: an unreachable Target, a not-ready Target, and
+# specifically a disconnected Desktop session, which must name the restore
+# command (Spec acceptance criterion; this path cannot be produced live
+# without a Remote Desktop connection, so it is proven here instead -- see
+# the ticket's report). A dedicated "ticket #50" section further down pins
+# the lock ordering (Readiness runs after the lock) and the --wait/exit-6
+# path, with acquire_lock faked instead of its own internals (those are
+# covered directly in tests/clicktest/lock_cmd_test.sh).
 #
-# Everything past the readiness precheck (fetch, build, the scheduled task,
-# timeout, Evidence collection) needs a real Target and is demonstrated by
-# hand; see docs/adr/0003-run-over-ssh.md.
+# Everything past the readiness precheck (the scheduled task, timeout,
+# Evidence collection) and the real lock/fetch/build steps themselves need a
+# real Target and are demonstrated by hand; see docs/adr/0003-run-over-ssh.md
+# and docs/adr/0007-queue-lock-and-isolation.md.
 # Run with:
 #   bash tests/clicktest/run_cmd_test.sh
 set -uo pipefail
@@ -23,6 +32,8 @@ source "$CLICKTEST_LIB_DIR/common.sh"
 source "$CLICKTEST_LIB_DIR/check.sh"
 # shellcheck source=../../lib/clicktest/run.sh
 source "$CLICKTEST_LIB_DIR/run.sh"
+# shellcheck source=../../lib/clicktest/lock.sh
+source "$CLICKTEST_LIB_DIR/lock.sh"
 # shellcheck source=../../lib/clicktest/restore.sh
 source "$CLICKTEST_LIB_DIR/restore.sh"
 
@@ -72,13 +83,31 @@ git -C "$tmp_repo" add file.txt
 git -C "$tmp_repo" commit -q -m "first"
 git -C "$tmp_repo" push -q origin HEAD:refs/heads/main
 
+# set_fake_remote_primitives: generic, successful fakes for every
+# Target-touching step *before* the Readiness check (fetch, build, the lock)
+# so a test only needs to control run_probe's outcome, the same way it did
+# before ticket #50 reordered these steps. The lock's own contention/
+# stale-takeover behaviour is exercised directly in lock_cmd_test.sh, not
+# here, so acquire_lock is faked wholesale (like run_probe already is)
+# rather than its own internals.
+set_fake_remote_primitives() {
+  ssh_exec() { return 0; }
+  ssh_exec_script() { echo "build ok"; return 0; }
+  ssh_send_archive() { cat >/dev/null; return 0; }
+  lock_read() { echo "LOCK_ABSENT"; }
+  run_cleanup_old_folders() { return 0; }
+  acquire_lock() { return 0; }
+  release_lock() { return 0; }
+}
+
 run_cmd_run_with_fake_probe() {
   # $1: the fake run_probe body (a function definition is eval'd). Each
   # call's own evidence/ dir is removed afterwards, so it does not make the
   # next call see a dirty tree.
   eval "run_probe() { $1 ; }"
+  set_fake_remote_primitives
   local out status
-  out="$(cd "$tmp_repo" && ( cmd_run "ssh://agent@unreachable-or-fake-host" "" "$tmp_repo" ) 2>&1)"
+  out="$(cd "$tmp_repo" && ( cmd_run "ssh://agent@unreachable-or-fake-host" "" "" "$tmp_repo" ) 2>&1)"
   status=$?
   rm -rf "$tmp_repo/evidence"
   printf '%s\n%s' "$status" "$out"
@@ -148,6 +177,79 @@ reboot_calls="$(wc -l < "$reboot_calls_file" | tr -d ' ')"
 assert_eq "0" "$move_calls" "cmd_run never calls move_session_to_console itself (it only names the restore command)"
 assert_eq "0" "$reboot_calls" "cmd_run never calls reboot_target itself"
 rm -f "$move_calls_file" "$reboot_calls_file"
+
+# --- Ticket #50: the lock is acquired before the Readiness check runs
+# (Spec acceptance criterion: "the Readiness check runs after the lock is
+# taken"). order_file records which happened first.
+
+order_file="$(mktemp)"
+ssh_exec() { return 0; }
+ssh_exec_script() { echo "build ok"; return 0; }
+ssh_send_archive() { cat >/dev/null; return 0; }
+lock_read() { echo "LOCK_ABSENT"; }
+run_cleanup_old_folders() { return 0; }
+release_lock() { return 0; }
+acquire_lock() { echo "lock" >> "$order_file"; return 0; }
+# run_probe reports not-ready, so cmd_run exits 3 right after the Readiness
+# check instead of going on to the scheduled-task wait loop (a real timing
+# loop this file never exercises -- see its header comment); the ordering
+# this test pins only needs acquire_lock to run, then run_probe, in that
+# order, which a not-ready report already proves just as well as a ready one.
+run_probe() { echo "probe" >> "$order_file"; echo "READY=false
+RESOLUTION=1024x768
+REASON=git is not installed."; }
+
+out="$(cd "$tmp_repo" && ( cmd_run "ssh://agent@unreachable-or-fake-host" "" "" "$tmp_repo" ) 2>&1)"
+status=$?
+rm -rf "$tmp_repo/evidence"
+assert_eq "3" "$status" "cmd_run exits 3 when the lock is acquired but the post-lock Readiness check reports not ready"
+assert_eq "lock
+probe" "$(cat "$order_file")" "cmd_run acquires the lock before it runs the Readiness check"
+rm -f "$order_file"
+
+# --- Ticket #50: a readiness failure after the lock is held releases the
+# lock (so a Target that is not ready does not stay blocked for someone
+# else).
+
+release_calls_file="$(mktemp)"
+ssh_exec() { return 0; }
+ssh_exec_script() { echo "build ok"; return 0; }
+ssh_send_archive() { cat >/dev/null; return 0; }
+lock_read() { echo "LOCK_ABSENT"; }
+run_cleanup_old_folders() { return 0; }
+acquire_lock() { return 0; }
+release_lock() { echo x >> "$release_calls_file"; return 0; }
+run_probe() { return 255; }
+out="$(cd "$tmp_repo" && ( cmd_run "ssh://agent@unreachable-or-fake-host" "" "" "$tmp_repo" ) 2>&1)"
+status=$?
+rm -rf "$tmp_repo/evidence"
+assert_eq "3" "$status" "cmd_run exits 3 when the Target is unreachable at the post-lock Readiness check"
+assert_eq "1" "$(wc -l < "$release_calls_file" | tr -d ' ')" "cmd_run releases the lock when the post-lock Readiness check fails"
+rm -f "$release_calls_file"
+
+# --- Ticket #50: acquire_lock giving up (busy Target) maps to exit 6 -------
+
+ssh_exec() { return 0; }
+ssh_exec_script() { echo "build ok"; return 0; }
+ssh_send_archive() { cat >/dev/null; return 0; }
+lock_read() { echo "LOCK_ABSENT"; }
+run_cleanup_old_folders() { return 0; }
+release_lock() { return 0; }
+acquire_lock() { echo "Gave up waiting for the Target" >&2; return 6; }
+out="$(cd "$tmp_repo" && ( cmd_run "ssh://agent@unreachable-or-fake-host" "" "" "$tmp_repo" ) 2>&1)"
+status=$?
+rm -rf "$tmp_repo/evidence"
+assert_eq "6" "$status" "cmd_run exits 6 when acquire_lock gives up on a busy Target"
+assert_contains "$out" "Evidence: evidence/" "cmd_run still ends with the Evidence line on exit 6"
+
+# --- Ticket #50: a malformed --wait is rejected before anything is touched -
+
+ssh_exec() { echo "ssh_exec must not be called for a malformed --wait" >&2; return 99; }
+out="$(cd "$tmp_repo" && ( cmd_run "ssh://agent@unreachable-or-fake-host" "" "abc" "$tmp_repo" ) 2>&1)"
+status=$?
+rm -rf "$tmp_repo/evidence"
+assert_eq "5" "$status" "cmd_run exits 5 for a malformed --wait"
+assert_contains "$out" "--wait" "cmd_run's malformed --wait message names --wait"
 
 echo
 echo "$tests_run tests, $failures failures"

@@ -19,6 +19,12 @@
 # helpers this file also defines, and tests/clicktest/run_cmd_test.sh /
 # run_local_cmd_test.sh for cmd_run's own branching with those functions
 # faked out, both unit-tested directly.
+#
+# ssh:// mode's queue/lock across several agents on one Target (ticket #50)
+# lives in lock.sh, sourced after this file (it reuses RUN_REMOTE_BASE_DIR,
+# task_name_for_run, shot_task_name_for_run and remote_read_file, all defined
+# below). local mode never calls anything in lock.sh: _run_local_mode's own
+# body is the proof that it takes no lock.
 
 readonly RUN_DEFAULT_TIMEOUT_SECONDS=600
 readonly RUN_POLL_INTERVAL_SECONDS=3
@@ -169,11 +175,14 @@ cleanup_run_remote_side() {
   fi
 }
 
-# cmd_run TARGET_FLAG TIMEOUT_FLAG [REPO_DIR]
+# cmd_run TARGET_FLAG TIMEOUT_FLAG WAIT_FLAG [REPO_DIR]
 # Implements `clicktest run`. REPO_DIR defaults to the current directory;
 # tests that exercise the preconditions override it with a throwaway repo.
+# WAIT_FLAG (--wait, minutes) only matters in ssh:// mode: it overrides how
+# long a run waits for a busy Target before giving up with exit 6 (ticket
+# #50). local mode takes no lock, so it never consults WAIT_FLAG at all.
 cmd_run() {
-  local target_flag="$1" timeout_flag="$2" repo_dir="${3:-.}"
+  local target_flag="$1" timeout_flag="$2" wait_flag="$3" repo_dir="${4:-.}"
 
   local target
   target="$(resolve_target "$target_flag")" || exit $?
@@ -200,6 +209,15 @@ cmd_run() {
     return
   fi
 
+  local wait_seconds=$((LOCK_DEFAULT_WAIT_MINUTES * 60))
+  if [[ -n "$wait_flag" ]]; then
+    if ! validate_wait_minutes "$wait_flag"; then
+      echo "Malformed --wait: '$wait_flag'. It must be a positive whole number of minutes." >&2
+      exit 5
+    fi
+    wait_seconds=$((wait_flag * 60))
+  fi
+
   if git_tree_is_dirty "$repo_dir"; then
     echo "The working tree is dirty. 'clicktest run' in ssh:// mode stops before it touches the Target, so that Evidence always belongs to a known commit: commit or stash your changes first." >&2
     exit 5
@@ -212,14 +230,23 @@ cmd_run() {
     exit 5
   fi
 
-  _run_ssh_mode "$target" "$timeout_seconds" "$commit" "$repo_dir"
+  _run_ssh_mode "$target" "$timeout_seconds" "$commit" "$repo_dir" "$wait_seconds"
 }
 
-# _run_ssh_mode TARGET TIMEOUT_SECONDS COMMIT REPO_DIR
+# _run_ssh_mode TARGET TIMEOUT_SECONDS COMMIT REPO_DIR WAIT_SECONDS
 # The ssh:// mode body of cmd_run, split out so cmd_run's preconditions (and
 # its exit-5 paths, which never touch the Target) stay easy to read above.
+#
+# Ticket #50 reordered this from how tickets #43/#45 left it: fetching and
+# building happen first, with no lock held, so they can overlap another
+# run's test step (ticket #33's decision; measured against the real Target
+# -- see docs/adr/0007-queue-lock-and-isolation.md for what overlapping a
+# build with another run's Click test showed). The lock is acquired only for
+# the test step, and the Readiness check runs *after* the lock is taken
+# (Spec acceptance criterion: "a check never judges a desktop that another
+# run is using").
 _run_ssh_mode() {
-  local target="$1" timeout_seconds="$2" commit="$3" repo_dir="$4"
+  local target="$1" timeout_seconds="$2" commit="$3" repo_dir="$4" wait_seconds="$5"
 
   local commit_short
   commit_short="$(git -C "$repo_dir" rev-parse --short "$commit")"
@@ -230,48 +257,39 @@ _run_ssh_mode() {
 
   echo "Run $run_id: target $target, commit $commit_short."
 
-  # --- Readiness precheck: stop before doing anything else when the Target
-  # is not ready or cannot be reached (exit 3), naming the restore command
-  # when the Desktop session is specifically disconnected (Spec: "the Run
-  # command stops with a message that names the restore command when the
-  # Desktop session is disconnected").
-  local report probe_status=0
-  report="$(run_probe "$target")" || probe_status=$?
-  if ! parse_readiness_report "$report"; then
-    {
-      echo "Could not reach the Target at '$target' (probe exit $probe_status)."
-    } | tee "$evidence_dir/not-ready.txt" >&2
-    echo "Evidence: evidence/$run_id"
-    exit 3
-  fi
-  if [[ "$READINESS_READY" != "true" ]]; then
-    {
-      echo "Target is not ready:"
-      local reason
-      for reason in ${READINESS_REASONS[@]+"${READINESS_REASONS[@]}"}; do
-        echo "  - $reason"
-      done
-    } | tee "$evidence_dir/not-ready.txt" >&2
-    local reason_text="${READINESS_REASONS[*]-}"
-    if [[ "$reason_text" == *isconnected* ]]; then
-      echo "Restore the Desktop session with: clicktest restore --target $target" | tee -a "$evidence_dir/not-ready.txt" >&2
-    fi
-    echo "Evidence: evidence/$run_id"
-    exit 3
-  fi
+  local caller
+  caller="$(caller_identity)"
 
-  # --- Fetch the caller's commit onto the Target. The Spec's default is to
-  # forward the caller's SSH agent so the Target can `git fetch`; this was
-  # tested and does not work in the environment this ticket was built in (no
-  # running ssh-agent, and this Mac's default key is not accepted by
-  # GitHub), so the Spec's named fallback is used unconditionally instead:
-  # send the commit with `git archive` over SSH. See docs/adr/0003-run-over-ssh.md.
   local remote_dir="$RUN_REMOTE_BASE_DIR/$run_id"
   local run_task_name="" shot_task_name=""
-  trap 'cleanup_run_remote_side "$target" "$remote_dir" "$run_task_name" "$shot_task_name"' EXIT
+  # release_lock is a safety net here: the normal path below releases the
+  # lock explicitly, right after the test step ends, so a waiting run is not
+  # held up by evidence copy-back. Calling it again on a lock this run never
+  # held (e.g. every exit-5/2/3 path before the lock is ever acquired) is a
+  # harmless no-op -- lock_release.ps1 only removes a lock that is still
+  # RUN_ID's own.
+  trap 'release_lock "$target" "$run_id" >/dev/null 2>&1 || true; cleanup_run_remote_side "$target" "$remote_dir" "$run_task_name" "$shot_task_name"' EXIT
+
+  # --- Per-run folder cleanup (ticket #50): spare whoever currently holds
+  # the lock (if anyone), delete every other folder older than 24 hours.
+  # Runs before the fetch, needs no lock of its own, and never fails the run.
+  local spare_ids="$run_id"
+  local existing_lock
+  existing_lock="$(lock_read "$target" 2>/dev/null)" || existing_lock=""
+  if parse_lock_record "$existing_lock"; then
+    spare_ids="$spare_ids,$LOCK_RUN_ID"
+  fi
 
   ssh_exec "$target" "New-Item -ItemType Directory -Force -Path '$remote_dir' | Out-Null" >/dev/null
+  run_cleanup_old_folders "$target" "$spare_ids" >/dev/null 2>&1 || true
 
+  # --- Fetch the caller's commit onto the Target (outside the lock). The
+  # Spec's default is to forward the caller's SSH agent so the Target can
+  # `git fetch`; this was tested and does not work in the environment this
+  # ticket was built in (no running ssh-agent, and this Mac's default key is
+  # not accepted by GitHub), so the Spec's named fallback is used
+  # unconditionally instead: send the commit with `git archive` over SSH.
+  # See docs/adr/0003-run-over-ssh.md.
   if ! (git -C "$repo_dir" archive --format=tar "$commit" | ssh_send_archive "$target" "$remote_dir"); then
     echo "Could not send commit $commit_short to the Target at '$target'." | tee "$evidence_dir/not-ready.txt" >&2
     echo "Evidence: evidence/$run_id"
@@ -290,6 +308,54 @@ _run_ssh_mode() {
     echo "Build failed on the Target (exit $build_status). See evidence/$run_id/build-output.log." >&2
     echo "Evidence: evidence/$run_id"
     exit 2
+  fi
+
+  # --- Lock (ticket #50): acquired just before the test step, held only for
+  # it. Waits out another run's hold (printing who holds it, per the Spec),
+  # takes over a stale one, or gives up after WAIT_SECONDS with exit 6.
+  local lock_status=0
+  acquire_lock "$target" "$run_id" "$caller" "$timeout_seconds" "$wait_seconds" || lock_status=$?
+  if [[ "$lock_status" -eq 6 ]]; then
+    echo "exit-code: 6" > "$evidence_dir/exit-code"
+    echo "Evidence: evidence/$run_id"
+    exit 6
+  elif [[ "$lock_status" -ne 0 ]]; then
+    echo "exit-code: 3" > "$evidence_dir/exit-code"
+    echo "Evidence: evidence/$run_id"
+    exit 3
+  fi
+
+  # --- Readiness check, now that the lock is held (Spec acceptance
+  # criterion: "the Readiness check runs after the lock is taken, so a check
+  # never judges a desktop that another run is using"), naming the restore
+  # command when the Desktop session is specifically disconnected. The lock
+  # is released before exiting here: a Target that is not ready should not
+  # stay blocked for another run that might find it ready.
+  local report probe_status=0
+  report="$(run_probe "$target")" || probe_status=$?
+  if ! parse_readiness_report "$report"; then
+    {
+      echo "Could not reach the Target at '$target' (probe exit $probe_status)."
+    } | tee "$evidence_dir/not-ready.txt" >&2
+    release_lock "$target" "$run_id" >/dev/null 2>&1 || true
+    echo "Evidence: evidence/$run_id"
+    exit 3
+  fi
+  if [[ "$READINESS_READY" != "true" ]]; then
+    {
+      echo "Target is not ready:"
+      local reason
+      for reason in ${READINESS_REASONS[@]+"${READINESS_REASONS[@]}"}; do
+        echo "  - $reason"
+      done
+    } | tee "$evidence_dir/not-ready.txt" >&2
+    local reason_text="${READINESS_REASONS[*]-}"
+    if [[ "$reason_text" == *isconnected* ]]; then
+      echo "Restore the Desktop session with: clicktest restore --target $target" | tee -a "$evidence_dir/not-ready.txt" >&2
+    fi
+    release_lock "$target" "$run_id" >/dev/null 2>&1 || true
+    echo "Evidence: evidence/$run_id"
+    exit 3
   fi
 
   # --- Test. Only this step needs the Desktop session, so only this step
@@ -328,14 +394,21 @@ _run_ssh_mode() {
     _run_handle_timeout "$target" "$remote_dir" "$run_id" "$evidence_dir" "$timeout_seconds" \
       "$run_task_name" "$pid_file" "$output_log"
     shot_task_name="$(shot_task_name_for_run "$run_id")"
+    # The test step has ended (killed and the task ended, above), so the
+    # lock is released now rather than waiting for evidence copy-back.
+    release_lock "$target" "$run_id" >/dev/null 2>&1 || true
     echo "Evidence: evidence/$run_id"
     exit 4
   fi
 
-  # --- Completed within the timeout: collect Evidence and map the
-  # wrapper's own exit code (0 = every Click test passed, else 1).
+  # --- Completed within the timeout: release the lock immediately (the test
+  # step has ended), then collect Evidence and map the wrapper's own exit
+  # code (0 = every Click test passed, else 1). Evidence copy-back needs no
+  # Desktop session, so it is deliberately left outside the lock, the same
+  # way fetching and building are (ticket #33's decision).
   local test_exit
   test_exit="$(remote_read_file "$target" "$exitcode_file")"
+  release_lock "$target" "$run_id" >/dev/null 2>&1 || true
 
   _run_collect_evidence "$target" "$evidence_subdir" "$trx_dir" "$output_log" "$evidence_dir"
 
@@ -432,7 +505,9 @@ _run_collect_evidence() {
 # or the hosted runner's own interactive desktop -- see docs/known-
 # limitations.md), so none of ssh:// mode's machinery applies: no probe, no
 # scheduled task, no fetch and no copy-back. Evidence is written straight
-# into the caller's own evidence/<run-id>/.
+# into the caller's own evidence/<run-id>/. Ticket #50: the caller already
+# owns the machine outright, so _run_local_mode below never calls anything
+# in lock.sh -- that is itself the proof that local mode takes no lock.
 
 # _run_local_mode TIMEOUT_SECONDS REPO_DIR
 # The local-mode body of cmd_run.

@@ -16,6 +16,12 @@
 # `clicktest run` never calls anything in this file -- see
 # tests/clicktest/run_cmd_test.sh ("run never restores by itself"), which
 # pins that as Spec acceptance criterion #2.
+#
+# Ticket #50 adds the lock refusal: `clicktest restore` refuses while a live
+# lock is held, naming the holder, unless FORCE is given (`--force`, parsed
+# by clicktest's own CLI). Requires lock.sh (lock_read, parse_lock_record,
+# lock_is_stale) to already be sourced. An agent never passes --force on its
+# own -- the click-test skill (ticket #48, not this ticket) says so.
 
 # move_session_to_console TARGET
 # Runs lib/clicktest/restore_judge.ps1 (pure, parses `quser`-style text) plus
@@ -42,8 +48,9 @@ reboot_target() {
   ssh_exec "$target" 'shutdown.exe /r /t 0 /f /c "clicktest restore: the Desktop session was still not ready after moving it to the console"'
 }
 
-# cmd_restore TARGET_FLAG
-# Implements `clicktest restore`. Exit codes:
+# cmd_restore TARGET_FLAG [FORCE]
+# Implements `clicktest restore`. FORCE ("true"/"false", default "false") is
+# clicktest's own --force flag. Exit codes:
 #   0  the Target is now ready (it was already ready, or moving the session
 #      to the console fixed it)
 #   3  the Target could not be reached, or is still not ready after a reboot
@@ -52,9 +59,12 @@ reboot_target() {
 #      Target is back)
 #   5  the call itself is wrong: a malformed address, or --target local
 #      (a local session has no Remote Desktop session to restore)
+#   6  the Target is busy: a live lock is held and FORCE was not given
+#      (ticket #50)
 cmd_restore() {
+  local target_flag="$1" force="${2:-false}"
   local target
-  target="$(resolve_target "$1")" || exit $?
+  target="$(resolve_target "$target_flag")" || exit $?
 
   if ! validate_address "$target"; then
     echo "Malformed Target address: '$target'. The address is exactly 'local' or 'ssh://user@host[:port]'." >&2
@@ -64,6 +74,19 @@ cmd_restore() {
   if [[ "$target" == "local" ]]; then
     echo "clicktest restore is for an ssh:// Target: a local session has no Remote Desktop session to restore." >&2
     exit 5
+  fi
+
+  if [[ "$force" != "true" ]]; then
+    local existing_lock
+    existing_lock="$(lock_read "$target" 2>/dev/null)" || existing_lock=""
+    if parse_lock_record "$existing_lock"; then
+      local now_epoch
+      now_epoch="$(date -u +%s)"
+      if ! lock_is_stale "$LOCK_START_EPOCH" "$LOCK_TIMEOUT_SECONDS" "$now_epoch"; then
+        echo "The Target at '$target' is busy: a live lock is held by $LOCK_CALLER (run $LOCK_RUN_ID) since $(format_epoch_utc "$LOCK_START_EPOCH"). 'clicktest restore' refuses while a run holds the Target; pass --force to override. An agent should never pass --force on its own." >&2
+        exit 6
+      fi
+    fi
   fi
 
   local report probe_status=0
