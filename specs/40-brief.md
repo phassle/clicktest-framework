@@ -7,7 +7,8 @@ A snapshot for whoever writes the Click tests. The Spec on the issue holds the a
 - **Expected outcome:** agreed Gherkin for the front desk app's three features, saved in the Spec.
 - **Destination:** [Spec: click test demo for the front desk app, from a Spec to a green pull request](https://github.com/phassle/App-QA-POC/issues/40), id 40. There is no separate source ticket.
 - **Publication:** saved on the issue on 2026-12-02 and read back: 12 Scenarios, one `## Scenarios` section.
-- **Readiness:** ready for implementation. Not ready for a planner: the app, the fixture and the Target do not exist yet.
+- **Readiness:** ready for implementation. Not ready for a planner: the front desk app and its fixture do not exist yet; see section 5.
+- **Skill fit (ticket 51):** this brief was refreshed against `docs/agents/issue-tracker.md` and `docs/agents/domain.md`, and against a dry walk-through of `spec-to-scenarios` for a desktop Spec. See `docs/adr/0002-how-a-spec-gets-its-gherkin.md` for the full walk-through and `docs/proposals/spec-to-scenarios-desktop.md` for the upstream fix this surfaced.
 
 ## 2. Story, criteria and decisions
 
@@ -175,16 +176,23 @@ Feature: Front desk check-in
 
 ## 5. Environment
 
+For a desktop Spec, this step reads as the Readiness check and the app's
+launch arguments, not Playwright configuration, a seed test or a `webServer`
+command (ticket 51's finding; see the ADR). Checked against the current repo
+state:
+
 | Item | State | Evidence |
 |---|---|---|
-| App | Missing | The repo holds only the Azure scripts and the skills. No front desk app, and no trivial app yet. |
+| App | Missing | The trivial app (`src/TrivialApp`) exists and is green in both loops, but the front desk app itself (search, subscription status, check-in) is not built yet. Its launch arguments are fixed by the Spec: `--database <path> --today <date>`. |
 | Accounts | Not applicable | The app has no sign-in. Authentication is out of scope in the Spec. |
-| Data | Missing | The fixture database and its five-member cast do not exist. Isolation is designed: each Click test runs against its own copy. |
+| Data | Missing | The fixture database and its five-member cast do not exist yet. Isolation is designed: each Click test runs against its own copy of the fixture. |
 | Outside services | Not applicable | The app talks only to a local SQLite file. |
-| Start state | Missing | The Spec defines `--database` and `--today`; nothing implements them yet. There is no seed test: the base class for Click tests takes that role. |
-| Target | Unverified | The Azure scripts have never been run. |
+| Start state | Partial | `--database` and `--today` are specified but not yet implemented by any app. There is no seed test as such: the per-test fixture copy, started through the Click test base class, takes that role. |
+| Readiness (`clicktest check`) | Built, not yet run against a live Target for this Spec | `lib/clicktest/check.sh` implements the Readiness check end to end (read-only; reports ready/not-ready and the reason). `infra/azure/` can provision a Target. Neither has been exercised for the front desk app, because it does not exist yet. |
+| Target (`clicktest run`) | Not yet implemented | The Run command's `ssh://` mode is tickets 43/44, still open. `clicktest check` alone cannot carry Click tests to a Target yet. |
 
-Each missing item is already an implementation step in the Spec's build order.
+Each missing or partial item is already an implementation step in the Spec's
+build order (steps 2 and 4).
 
 ## 6. CI contract
 
@@ -197,7 +205,9 @@ Taken from the Spec. None of it is built yet, so there is no evidence pipeline t
 
 ## Request for the test writer (for later)
 
-Blocked until the front desk app, the fixture and a Target exist.
+Blocked until the front desk app, the fixture and a Target exist, and until
+the `click-test` skill this request names is built
+([ticket 48](https://github.com/phassle/App-QA-POC/issues/48), not started).
 
 ```text
 Write the Click tests for Spec 40 from specs/40-brief.md, following the click-test skill.
