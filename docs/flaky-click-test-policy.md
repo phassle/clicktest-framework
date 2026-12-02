@@ -39,5 +39,6 @@ Breaking the trivial app on purpose (the button's click handler no longer update
 - The test failed on its **first** attempt, with no retry hiding it: `ClickTestWait.ForCondition`'s own wait for the label text ran out after 5 seconds and threw `TimeoutException`, naming the condition it was waiting for.
 - The screenshot showed the stale label text ("Not clicked") after the click, and the UI tree dump (taken because the test failed) listed the label's own `AutomationId`, confirming the control that held the wrong value.
 - `clicktest run` exited 1 in both the inner loop (`ssh://`, from the Mac, against the Target) and the outer loop (`local`, on the hosted runner), with the same Evidence shape in each.
+- This was the first real Click test failure this repo had ever produced, and it surfaced a real defect in the tree dump itself: one unreadable UIA3 property was blanking the whole dump instead of just itself. Fixed as part of this same ticket (see ADR 0004) — "on failure, the test says why" above describes the dump as it works after that fix.
 
 See [ADR 0004](adr/0004-flaky-click-test-policy.md) for the exact pull request and workflow run this was demonstrated against.
