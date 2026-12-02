@@ -223,9 +223,9 @@ Last updated 2 December 2026.
 |---|---|---|
 | Trivial app with one Click test, green on the hosted runner | [#41](https://github.com/phassle/App-QA-POC/issues/41) | Done. Green 10 times in a row |
 | An Azure Target that passes the Readiness check | [#42](https://github.com/phassle/App-QA-POC/issues/42) | The machine exists and passes. Three checks remain |
-| `clicktest run` over SSH | [#43](https://github.com/phassle/App-QA-POC/issues/43) | In progress |
-| Restore command, and leaving Remote Desktop safely | [#44](https://github.com/phassle/App-QA-POC/issues/44) | Not started |
-| A deliberate bug turns both loops red | [#45](https://github.com/phassle/App-QA-POC/issues/45) | Not started |
+| `clicktest run` over SSH | [#43](https://github.com/phassle/App-QA-POC/issues/43) | Done. Green from a Mac against the Target |
+| Restore command, and leaving Remote Desktop safely | [#44](https://github.com/phassle/App-QA-POC/issues/44) | In progress |
+| A deliberate bug turns both loops red | [#45](https://github.com/phassle/App-QA-POC/issues/45) | In progress |
 | Front desk app: search for a member | [#46](https://github.com/phassle/App-QA-POC/issues/46) | Not started |
 | Pull request comment per Scenario | [#47](https://github.com/phassle/App-QA-POC/issues/47) | Not started |
 | Explore scripts and the `click-test` skill | [#48](https://github.com/phassle/App-QA-POC/issues/48) | Not started |
