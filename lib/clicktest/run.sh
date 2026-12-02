@@ -515,12 +515,18 @@ run_local_build() {
 #
 # --results-directory is deliberately a throwaway directory, not
 # EVIDENCE_DIR itself: confirmed live on the hosted runner while building
-# this ticket, vstest copies any file a test attaches with
+# this ticket, vstest *relocates* any file a test attaches with
 # TestContext.AddTestAttachment (the Click test's screenshot and UI tree
-# dump) into its own nested attachment folder *when that file already lives
-# inside --results-directory*, silently moving it out of the flat layout
-# ssh:// mode also uses. Keeping the two apart and flattening only the .trx
-# file up into EVIDENCE_DIR afterwards (_run_local_flatten_trx) avoids that.
+# dump) into its own nested attachment folder under --results-directory --
+# not a copy, a move, and it does this regardless of where the file was
+# originally written. Pointing --results-directory straight at EVIDENCE_DIR
+# nests the screenshot under an extra attachment-folder path instead of
+# leaving it flat; pointing it somewhere else entirely and only copying the
+# lone *.trx file back, as a first attempt here did, is worse -- it silently
+# discards the screenshot along with the rest of that throwaway directory.
+# _run_local_collect_trx below moves *everything* vstest wrote back up into
+# EVIDENCE_DIR, nested attachment folder and all, so nothing is lost even
+# though the exact path is not perfectly flat.
 #
 # The one place local mode's test step touches `dotnet` and the Desktop
 # session; overridden by a fake in tests. Needs a real Windows Desktop
@@ -563,24 +569,22 @@ run_local_test() {
     test_status=$?
   fi
 
-  _run_local_flatten_trx "$trx_dir" "$evidence_dir"
+  _run_local_collect_trx "$trx_dir" "$evidence_dir"
   rm -rf "$trx_dir"
 
   return "$test_status"
 }
 
-# _run_local_flatten_trx TRX_DIR EVIDENCE_DIR
-# Moves the .trx report out of its own throwaway results directory and up
-# into EVIDENCE_DIR, so local mode's Evidence ends up the same flat shape as
-# ssh:// mode's (which does the same move, from a different remote folder,
-# in _run_collect_evidence).
-_run_local_flatten_trx() {
+# _run_local_collect_trx TRX_DIR EVIDENCE_DIR
+# Moves everything vstest wrote into its own throwaway results directory
+# (the .trx report, and any TestContext.AddTestAttachment file vstest chose
+# to relocate there -- see run_local_test's own comment) up into
+# EVIDENCE_DIR, so nothing it collected is lost even when vstest nests an
+# attachment under its own extra folder rather than leaving it flat.
+_run_local_collect_trx() {
   local trx_dir="$1" evidence_dir="$2"
-  local trx_file
-  trx_file="$(find "$trx_dir" -maxdepth 1 -name '*.trx' -print -quit 2>/dev/null)"
-  if [[ -n "$trx_file" ]]; then
-    mv "$trx_file" "$evidence_dir/" 2>/dev/null || true
-  fi
+  [[ -d "$trx_dir" ]] || return 0
+  find "$trx_dir" -mindepth 1 -maxdepth 1 -exec mv {} "$evidence_dir/" \; 2>/dev/null || true
 }
 
 # _run_local_kill_test_tree PID
