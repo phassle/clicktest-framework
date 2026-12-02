@@ -101,15 +101,20 @@ out="$("$clicktest" run --target local --timeout 0 2>&1)"; status=$?
 assert_status "5" "$status" "run --target local with a zero --timeout exits 5, without touching dotnet"
 assert_contains "$out" "timeout" "it names --timeout in the error"
 
+# restore's own decision logic (move to console/re-check/reboot-if-still-
+# failing) is covered by tests/clicktest/restore_test.sh with run_probe,
+# move_session_to_console and reboot_target faked out; here only the
+# dispatch-level call shapes are checked (ticket #44).
 out="$("$clicktest" restore --target local 2>&1)"; status=$?
-tests_run=$((tests_run + 1))
-if [[ "$status" -ne 0 ]]; then
-  echo "PASS: 'restore' is not yet implemented and does not pretend to succeed"
-else
-  echo "FAIL: 'restore' should not exit 0 before it is built"
-  failures=$((failures + 1))
-fi
-assert_contains "$out" "not yet" "'restore' says it is not yet implemented"
+assert_status "5" "$status" "restore --target local exits 5 (a local session has no Remote Desktop session to restore)"
+assert_contains "$out" "local" "it names 'local'"
+
+out="$("$clicktest" restore --target not-a-valid-address 2>&1)"; status=$?
+assert_status "5" "$status" "restore with a malformed address exits 5"
+assert_contains "$out" "Malformed" "it says the address is malformed"
+
+out="$("$clicktest" restore 2>&1)"; status=$?
+assert_status "5" "$status" "restore with neither --target nor CLICKTEST_TARGET exits 5"
 
 echo
 echo "$tests_run tests, $failures failures"

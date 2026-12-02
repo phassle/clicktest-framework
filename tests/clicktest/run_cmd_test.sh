@@ -23,6 +23,8 @@ source "$CLICKTEST_LIB_DIR/common.sh"
 source "$CLICKTEST_LIB_DIR/check.sh"
 # shellcheck source=../../lib/clicktest/run.sh
 source "$CLICKTEST_LIB_DIR/run.sh"
+# shellcheck source=../../lib/clicktest/restore.sh
+source "$CLICKTEST_LIB_DIR/restore.sh"
 
 failures=0
 tests_run=0
@@ -123,6 +125,29 @@ output="$(tail -n +2 <<< "$result")"
 assert_eq "3" "$status" "cmd_run exits 3 when the Desktop session is disconnected"
 assert_contains "$output" "disconnected" "cmd_run's message still carries the probe's own reason"
 assert_contains "$output" "clicktest restore --target ssh://agent@unreachable-or-fake-host" "cmd_run names the exact restore command, with the Target, when the session is disconnected"
+
+# --- Spec acceptance criterion: "The Run command never restores by itself."
+# cmd_run must only ever *name* the restore command in its message above, and
+# never call restore.sh's own functions -- not even on exactly the
+# disconnected-session path just exercised, which is the one case someone
+# might be tempted to "helpfully" auto-restore. move_session_to_console and
+# reboot_target are faked here (not run_probe, which is restore's own, not
+# run's) purely to detect a call; cmd_run's own readiness precheck above
+# already covers the branching, so this only asserts the call count.
+move_calls_file="$(mktemp)"
+reboot_calls_file="$(mktemp)"
+move_session_to_console() { echo x >> "$move_calls_file"; }
+reboot_target() { echo x >> "$reboot_calls_file"; }
+
+run_cmd_run_with_fake_probe 'echo "READY=false
+RESOLUTION=1024x768
+REASON=The Desktop session is disconnected (state: Disconnected). Reconnect it, then run '"'"'clicktest check'"'"' again."' >/dev/null
+
+move_calls="$(wc -l < "$move_calls_file" | tr -d ' ')"
+reboot_calls="$(wc -l < "$reboot_calls_file" | tr -d ' ')"
+assert_eq "0" "$move_calls" "cmd_run never calls move_session_to_console itself (it only names the restore command)"
+assert_eq "0" "$reboot_calls" "cmd_run never calls reboot_target itself"
+rm -f "$move_calls_file" "$reboot_calls_file"
 
 echo
 echo "$tests_run tests, $failures failures"

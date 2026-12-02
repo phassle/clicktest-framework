@@ -78,9 +78,27 @@ working Target from nothing.
 
 If you connect with Remote Desktop, closing the window (rather than signing
 out) leaves the session merely disconnected, which locks it and can break a
-Click test. `bootstrap.ps1` puts a "disconnect to console" shortcut on the
-desktop for this; the documented command it runs is
-`tscon <sessionID> /dest:console` (see
+Click test.
+
+**To leave safely:** use the "Disconnect to console" shortcut on the
+desktop (from `bootstrap.ps1`) before closing the Remote Desktop window. It
+runs the documented command, `tscon <sessionID> /dest:console` (see
 `docs/research/desktop-session-over-ssh.md` on branch
-`research/desktop-session-over-ssh`). Restoring a session that was left
-disconnected is `clicktest restore` (ticket #44, not yet built).
+`research/desktop-session-over-ssh`), which reconnects your session onto the
+physical console and disconnects Remote Desktop cleanly, instead of leaving
+the session locked.
+
+**If you forget, or the session is disconnected some other way:**
+
+```sh
+./clicktest restore --target ssh://agent@vm-appqapoc-01
+```
+
+This moves the Desktop session to the console, re-runs the Readiness check,
+and reboots the machine only if the check still fails — see the root
+`clicktest` script and `GLOSSARY.md` ("Desktop session"). Confirm it worked
+with `./clicktest check --target ssh://agent@vm-appqapoc-01` afterwards.
+Whether moving the session to the console over SSH actually works for this
+Target is recorded in `docs/adr/0003-run-over-ssh.md` ("Restore command");
+`infra/azure/HUMAN-CHECKLIST-44.md` has the exact steps to prove it with a
+Remote Desktop client.

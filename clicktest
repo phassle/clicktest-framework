@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
 # clicktest: the Run command (Spec issue #40, "The Run command"; tickets #42,
-# #43, #45). The caller's side is bash; the steps on the Target are
-# PowerShell, under lib/clicktest/. `check` and `run` (both `local` and
-# `ssh://` modes) are implemented. `restore` is a later ticket (#44): it is
-# already dispatched to below, as a placeholder, so the command line it will
-# use does not change shape.
+# #43, #44, #45). The caller's side is bash; the steps on the Target are
+# PowerShell, under lib/clicktest/. `check`, `run` (both `local` and
+# `ssh://` modes) and `restore` are all implemented.
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -15,6 +13,8 @@ source "$CLICKTEST_LIB_DIR/common.sh"
 source "$CLICKTEST_LIB_DIR/check.sh"
 # shellcheck source=lib/clicktest/run.sh
 source "$CLICKTEST_LIB_DIR/run.sh"
+# shellcheck source=lib/clicktest/restore.sh
+source "$CLICKTEST_LIB_DIR/restore.sh"
 
 usage() {
   cat <<'EOF' >&2
@@ -27,7 +27,9 @@ Subcommands:
             caller's pushed commit is built on the Target. In local mode,
             the caller's own checkout is built and tested in place
             (uncommitted changes included), with no scheduled task.
-  restore   Not yet implemented (ticket #44).
+  restore   Moves a Desktop session to the console, re-runs the Readiness
+            check, and reboots the Target only if it still fails. ssh://
+            only: a local session has no Remote Desktop session to restore.
 
 The Target comes from --target, falling back to the CLICKTEST_TARGET
 environment variable. There is no default and no configuration file.
@@ -86,8 +88,7 @@ main() {
       cmd_run "$target_flag" "$timeout_flag"
       ;;
     restore)
-      echo "clicktest restore is not yet implemented (ticket #44)." >&2
-      exit 5
+      cmd_restore "$target_flag"
       ;;
     *)
       echo "Unknown subcommand: $subcommand" >&2
