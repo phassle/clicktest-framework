@@ -114,7 +114,7 @@ ssh_write_remote_file() {
 # with git archive over SSH"), used by run.sh unconditionally: in the
 # environment this was built in, SSH agent forwarding could not be verified
 # as working (no running ssh-agent, and this Mac's default key is not
-# accepted by GitHub) -- see docs/adr/0002-run-over-ssh.md. Only ssh:// mode
+# accepted by GitHub) -- see docs/adr/0003-run-over-ssh.md. Only ssh:// mode
 # needs this, so there is no "local" branch here.
 ssh_send_archive() {
   local target="$1" remote_dir="$2"

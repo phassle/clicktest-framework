@@ -241,7 +241,7 @@ _run_ssh_mode() {
   # tested and does not work in the environment this ticket was built in (no
   # running ssh-agent, and this Mac's default key is not accepted by
   # GitHub), so the Spec's named fallback is used unconditionally instead:
-  # send the commit with `git archive` over SSH. See docs/adr/0002-run-over-ssh.md.
+  # send the commit with `git archive` over SSH. See docs/adr/0003-run-over-ssh.md.
   local remote_dir="$RUN_REMOTE_BASE_DIR/$run_id"
   local run_task_name="" shot_task_name=""
   trap 'cleanup_run_remote_side "$target" "$remote_dir" "$run_task_name" "$shot_task_name"' EXIT

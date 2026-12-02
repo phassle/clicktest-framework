@@ -9,7 +9,7 @@
 #
 # Everything past the readiness precheck (fetch, build, the scheduled task,
 # timeout, Evidence collection) needs a real Target and is demonstrated by
-# hand; see docs/adr/0002-run-over-ssh.md.
+# hand; see docs/adr/0003-run-over-ssh.md.
 # Run with:
 #   bash tests/clicktest/run_cmd_test.sh
 set -uo pipefail
