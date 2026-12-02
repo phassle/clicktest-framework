@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# clicktest: the Run command (Spec issue #40, "The Run command"; ticket #42).
+# The caller's side is bash; the steps on the Target are PowerShell, under
+# lib/clicktest/. Only `check` is implemented here. `run` and `restore` are
+# later tickets (#43, #44): they are already dispatched to below, as
+# placeholders, so the command line they will use does not change shape.
+set -uo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export CLICKTEST_LIB_DIR="$here/lib/clicktest"
+# shellcheck source=lib/clicktest/common.sh
+source "$CLICKTEST_LIB_DIR/common.sh"
+# shellcheck source=lib/clicktest/check.sh
+source "$CLICKTEST_LIB_DIR/check.sh"
+
+usage() {
+  cat <<'EOF' >&2
+Usage: clicktest <check|run|restore> [--target <local|ssh://user@host[:port]>]
+
+Subcommands:
+  check     The Readiness check: read-only, reports whether the Target can
+            run Click tests.
+  run       Not yet implemented (ticket #43).
+  restore   Not yet implemented (ticket #44).
+
+The Target comes from --target, falling back to the CLICKTEST_TARGET
+environment variable. There is no default and no configuration file.
+EOF
+}
+
+main() {
+  if [[ $# -eq 0 ]]; then
+    echo "No subcommand given." >&2
+    usage
+    exit 5
+  fi
+
+  local subcommand="$1"
+  shift
+
+  local target_flag=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --target)
+        if [[ $# -lt 2 ]]; then
+          echo "--target needs a value: 'local' or 'ssh://user@host[:port]'." >&2
+          exit 5
+        fi
+        target_flag="$2"
+        shift 2
+        ;;
+      -h|--help)
+        usage
+        exit 0
+        ;;
+      *)
+        echo "Unknown option: $1" >&2
+        usage
+        exit 5
+        ;;
+    esac
+  done
+
+  case "$subcommand" in
+    check)
+      cmd_check "$target_flag"
+      ;;
+    run)
+      echo "clicktest run is not yet implemented (ticket #43)." >&2
+      exit 5
+      ;;
+    restore)
+      echo "clicktest restore is not yet implemented (ticket #44)." >&2
+      exit 5
+      ;;
+    *)
+      echo "Unknown subcommand: $subcommand" >&2
+      usage
+      exit 5
+      ;;
+  esac
+}
+
+main "$@"
