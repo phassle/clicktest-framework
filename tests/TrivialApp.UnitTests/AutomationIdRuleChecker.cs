@@ -37,9 +37,14 @@ public static class AutomationIdRuleChecker
         var violations = new List<string>();
         var seenNames = new Dictionary<string, Control>(StringComparer.Ordinal);
 
-        if (IsEmptyOrDefault(form.Name, form.GetType()))
+        // A window's own name is expected to equal its purpose-named class
+        // (ticket 31's own example is "FrontDeskForm"), so only emptiness is
+        // a violation here: the typeName-plus-digits heuristic below is for
+        // generic controls such as "button1", not for a window named after
+        // itself.
+        if (string.IsNullOrWhiteSpace(form.Name))
         {
-            violations.Add($"Window '{form.GetType().Name}' has no AutomationId (Name is empty or a designer default).");
+            violations.Add($"Window '{form.GetType().Name}' has no AutomationId (Name is empty).");
         }
         else
         {
