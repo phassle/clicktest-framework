@@ -1,0 +1,51 @@
+name: Checks
+
+# Fast checks that need no Windows desktop: the script tests, workflow lint,
+# and a Windows PowerShell 5.1 syntax check for scripts that run on a Target.
+# The Target and the Azure bootstrap run Windows PowerShell 5.1, while the
+# script tests run under PowerShell 7, so 7-only syntax would pass the tests
+# and still break on the Target.
+
+on:
+  pull_request:
+  push:
+    branches:
+      - 'ticket-**'
+      - 'spec-**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@v4
+
+      - name: Script tests (bash and PowerShell)
+        run: bash tests/run.sh
+
+      - name: Lint the workflows
+        run: |
+          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash) 1.7.7
+          ./actionlint -color
+
+      - name: Check Target scripts against Windows PowerShell 5.1 syntax
+        shell: pwsh
+        run: |
+          Install-Module PSScriptAnalyzer -RequiredVersion 1.23.0 -Scope CurrentUser -Force
+          $settings = @{
+            IncludeRules = @('PSUseCompatibleSyntax')
+            Rules = @{ PSUseCompatibleSyntax = @{ Enable = $true; TargetVersions = @('5.1') } }
+          }
+          $paths = @('lib/clicktest', 'infra/azure')
+          $findings = $paths | ForEach-Object { Invoke-ScriptAnalyzer -Path $_ -Recurse -Settings $settings }
+          if ($findings) {
+            $findings | Format-Table ScriptName, Line, Message -AutoSize -Wrap | Out-String -Width 200 | Write-Output
+            throw "$(@($findings).Count) construct(s) that Windows PowerShell 5.1 cannot run."
+          }
+          Write-Output 'No PowerShell 7-only syntax in the Target scripts.'
