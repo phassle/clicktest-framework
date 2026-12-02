@@ -1,0 +1,62 @@
+name: Trivial app click test
+
+# Ticket 41 (Spec 40, build step 1): the Outer loop for the trivial app.
+# Pinned to windows-2025 (not windows-latest), so a move to a newer image is
+# a deliberate pull request (ticket 25).
+
+on:
+  pull_request:
+  push:
+    branches:
+      - 'ticket-**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  click-test:
+    runs-on: windows-2025
+    timeout-minutes: 15
+
+    env:
+      CLICKTEST_EVIDENCE_DIR: ${{ runner.temp }}/evidence
+
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore
+        run: dotnet restore TrivialApp.sln
+
+      - name: Build
+        run: dotnet build TrivialApp.sln --configuration Release --no-restore
+
+      - name: Test (unit tests and the Click test)
+        run: >
+          dotnet test TrivialApp.sln
+          --configuration Release
+          --no-build
+          --logger "trx;LogFileName=test-results.trx"
+          --results-directory "${{ runner.temp }}/trx"
+
+      - name: Upload the screenshot (and any failure UI tree dump)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: click-test-evidence
+          path: ${{ env.CLICKTEST_EVIDENCE_DIR }}
+          if-no-files-found: warn
+
+      - name: Upload the TRX report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trx-report
+          path: ${{ runner.temp }}/trx
+          if-no-files-found: warn
