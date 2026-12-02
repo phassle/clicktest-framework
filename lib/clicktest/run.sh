@@ -511,37 +511,76 @@ run_local_build() {
 # 124 (the same convention GNU coreutils' timeout(1) uses) if it is
 # exceeded, after killing the test process tree and capturing a desktop
 # screenshot the same way ssh:// mode's timeout path does (reusing
-# run_screenshot.ps1 through ssh_exec_script's own "local" branch). The one
-# place local mode's test step touches `dotnet` and the Desktop session;
-# overridden by a fake in tests. Needs a real Windows Desktop session to
-# verify for real.
+# run_screenshot.ps1 through ssh_exec_script's own "local" branch).
+#
+# --results-directory is deliberately a throwaway directory, not
+# EVIDENCE_DIR itself: confirmed live on the hosted runner while building
+# this ticket, vstest copies any file a test attaches with
+# TestContext.AddTestAttachment (the Click test's screenshot and UI tree
+# dump) into its own nested attachment folder *when that file already lives
+# inside --results-directory*, silently moving it out of the flat layout
+# ssh:// mode also uses. Keeping the two apart and flattening only the .trx
+# file up into EVIDENCE_DIR afterwards (_run_local_flatten_trx) avoids that.
+#
+# The one place local mode's test step touches `dotnet` and the Desktop
+# session; overridden by a fake in tests. Needs a real Windows Desktop
+# session to verify for real.
 run_local_test() {
   local repo_dir="$1" sln_name="$2" test_filter="$3" evidence_dir="$4" output_log="$5" timeout_seconds="$6"
+
+  local trx_dir
+  trx_dir="$(mktemp -d)"
 
   (
     cd "$repo_dir" || exit 125
     CLICKTEST_EVIDENCE_DIR="$evidence_dir" dotnet test "$sln_name" --configuration Release --no-build \
       --filter "$test_filter" --logger "trx;LogFileName=test-results.trx" \
-      --results-directory "$evidence_dir" 2>&1
+      --results-directory "$trx_dir" 2>&1
   ) > "$output_log" 2>&1 &
   local test_pid=$!
 
-  local waited=0
+  local waited=0 timed_out=0
   while kill -0 "$test_pid" 2>/dev/null; do
     if (( waited >= timeout_seconds )); then
-      _run_local_kill_test_tree "$test_pid"
-      wait "$test_pid" 2>/dev/null
-      local shot_script
-      shot_script="$(render_template "$CLICKTEST_LIB_DIR/run_screenshot.ps1" \
-        "SCREENSHOT_PATH=$evidence_dir/timeout.png" "DONE_MARKER=$evidence_dir/timeout-done.txt")"
-      ssh_exec_script "local" "$shot_script" >/dev/null 2>&1 || true
-      return 124
+      timed_out=1
+      break
     fi
     sleep 1
     waited=$((waited + 1))
   done
 
-  wait "$test_pid"
+  local test_status
+  if [[ "$timed_out" -eq 1 ]]; then
+    _run_local_kill_test_tree "$test_pid"
+    wait "$test_pid" 2>/dev/null
+    local shot_script
+    shot_script="$(render_template "$CLICKTEST_LIB_DIR/run_screenshot.ps1" \
+      "SCREENSHOT_PATH=$evidence_dir/timeout.png" "DONE_MARKER=$evidence_dir/timeout-done.txt")"
+    ssh_exec_script "local" "$shot_script" >/dev/null 2>&1 || true
+    test_status=124
+  else
+    wait "$test_pid"
+    test_status=$?
+  fi
+
+  _run_local_flatten_trx "$trx_dir" "$evidence_dir"
+  rm -rf "$trx_dir"
+
+  return "$test_status"
+}
+
+# _run_local_flatten_trx TRX_DIR EVIDENCE_DIR
+# Moves the .trx report out of its own throwaway results directory and up
+# into EVIDENCE_DIR, so local mode's Evidence ends up the same flat shape as
+# ssh:// mode's (which does the same move, from a different remote folder,
+# in _run_collect_evidence).
+_run_local_flatten_trx() {
+  local trx_dir="$1" evidence_dir="$2"
+  local trx_file
+  trx_file="$(find "$trx_dir" -maxdepth 1 -name '*.trx' -print -quit 2>/dev/null)"
+  if [[ -n "$trx_file" ]]; then
+    mv "$trx_file" "$evidence_dir/" 2>/dev/null || true
+  fi
 }
 
 # _run_local_kill_test_tree PID
