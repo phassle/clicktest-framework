@@ -20,11 +20,19 @@ on:
 
 permissions:
   contents: read
-  # Only the comment step needs this (ticket 47); every other step above it
-  # only reads. GITHUB_TOKEN already drops to read-only on a fork's
+  # Only the comment step needs these two (ticket 47); every other step
+  # above it only reads repo contents. Naming any scope here drops every
+  # unnamed one to none, not its usual implicit "read" -- found live while
+  # building this ticket: `issues: read` is required for `gh` to read the
+  # Spec and its tickets (plain issues, read through the Issues API) even
+  # though `pull-requests: write` already covers posting the comment itself
+  # (a pull request's comments are also Issues-API objects, but GitHub's
+  # token-permission check for writing them keys off pull-requests, not
+  # issues). GITHUB_TOKEN already drops to read-only on a fork's
   # pull_request run regardless of this block, which is why that step also
   # guards itself with an explicit `if:` below -- fork PRs are out of scope
   # (see docs/adr/0008-pr-comment-per-scenario.md).
+  issues: read
   pull-requests: write
 
 jobs:
