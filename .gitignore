@@ -2,3 +2,10 @@
 .env.*
 *.key
 *.pem
+
+# .NET build output
+bin/
+obj/
+
+# Evidence from a Click test run (ticket 27: the Run command's contract)
+evidence/
