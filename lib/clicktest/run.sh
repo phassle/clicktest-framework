@@ -30,6 +30,17 @@ readonly RUN_DEFAULT_TIMEOUT_SECONDS=600
 readonly RUN_POLL_INTERVAL_SECONDS=3
 readonly RUN_SHOT_WAIT_SECONDS=30
 readonly RUN_REMOTE_BASE_DIR='C:/clicktest/runs'
+# Ticket #50: the build step's own timeout. Before this ticket, a stuck
+# `dotnet restore`/`dotnet build` on the Target could hang a run forever --
+# unlike the test step, the build step had no timeout at all (found live
+# while proving the queue/lock; see docs/known-limitations.md and
+# docs/adr/0007-queue-lock-and-isolation.md). run_build.ps1 is given the same
+# budget as the run's own --timeout, kills the build's process tree if it
+# runs over, and signals that two ways: the sentinel exit code below (chosen
+# so it can never collide with a real dotnet/MSBuild exit code) and a marker
+# line in its output. build_timed_out (below) checks both.
+readonly RUN_BUILD_TIMEOUT_EXIT_CODE=124
+readonly RUN_BUILD_TIMEOUT_MARKER='CLICKTEST_BUILD_TIMED_OUT'
 readonly RUN_SLN_NAME='FrontDesk.sln'
 readonly RUN_TEST_FILTER='FullyQualifiedName~FrontDesk.ClickTests'
 # The test step runs this one project directly, not RUN_SLN_NAME (ticket 47,
@@ -146,6 +157,18 @@ render_template() {
     return 1
   fi
   printf '%s' "$content"
+}
+
+# build_timed_out BUILD_STATUS BUILD_OUTPUT
+# True when the Target-side build step (run_build.ps1) hit its own timeout
+# and killed the build's process tree, rather than merely failing to build
+# (ticket #50). Checked two ways -- the sentinel exit code run_build.ps1
+# uses on a timeout and the marker line it also prints -- so a layer between
+# here and the Target that changed one signal without the other still gets
+# caught.
+build_timed_out() {
+  local build_status="$1" build_output="$2"
+  [[ "$build_status" -eq "$RUN_BUILD_TIMEOUT_EXIT_CODE" || "$build_output" == *"$RUN_BUILD_TIMEOUT_MARKER"* ]]
 }
 
 # remote_path_exists TARGET PATH
@@ -320,13 +343,23 @@ _run_ssh_mode() {
   fi
 
   # --- Build. No Desktop session is needed for this, so it runs as a plain
-  # SSH command, not a scheduled task.
+  # SSH command, not a scheduled task. Given the same budget as the run's own
+  # --timeout (ticket #50: the build used to have no timeout of its own at
+  # all -- see build_timed_out's own comment and docs/adr/0007-queue-lock-
+  # and-isolation.md).
   local build_script
-  build_script="$(render_template "$CLICKTEST_LIB_DIR/run_build.ps1" "REMOTE_DIR=$remote_dir" "SLN_NAME=$RUN_SLN_NAME")"
+  build_script="$(render_template "$CLICKTEST_LIB_DIR/run_build.ps1" \
+    "REMOTE_DIR=$remote_dir" "SLN_NAME=$RUN_SLN_NAME" "BUILD_TIMEOUT_SECONDS=$timeout_seconds" \
+    "BUILD_TIMEOUT_EXIT_CODE=$RUN_BUILD_TIMEOUT_EXIT_CODE" "BUILD_TIMEOUT_MARKER=$RUN_BUILD_TIMEOUT_MARKER")"
   local build_output build_status=0
   build_output="$(ssh_exec_script "$target" "$build_script")" || build_status=$?
   printf '%s\n' "$build_output" > "$evidence_dir/build-output.log"
-  if [[ "$build_status" -ne 0 ]]; then
+  if build_timed_out "$build_status" "$build_output"; then
+    echo "exit-code: 4" > "$evidence_dir/exit-code"
+    echo "The build did not finish within ${timeout_seconds}s and was killed. See evidence/$run_id/build-output.log." >&2
+    echo "Evidence: evidence/$run_id"
+    exit 4
+  elif [[ "$build_status" -ne 0 ]]; then
     echo "exit-code: 2" > "$evidence_dir/exit-code"
     echo "Build failed on the Target (exit $build_status). See evidence/$run_id/build-output.log." >&2
     echo "Evidence: evidence/$run_id"

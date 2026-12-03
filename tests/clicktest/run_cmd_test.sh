@@ -268,6 +268,52 @@ rm -rf "$tmp_repo/evidence"
 assert_eq "6" "$status" "cmd_run exits 6 when acquire_lock gives up on a busy Target"
 assert_contains "$out" "Evidence: evidence/" "cmd_run still ends with the Evidence line on exit 6"
 
+# --- Ticket #50: the build step's own timeout maps to exit 4, the same
+# code the test step's own timeout uses, and never reaches the lock or the
+# Readiness check (a build that had to be killed should not go on to take
+# the lock for a test step that was never going to run). acquire_lock and
+# run_probe are fakes that only record a call, so this also proves neither
+# one runs. ---
+
+build_timeout_output="restoring packages...
+$RUN_BUILD_TIMEOUT_MARKER"
+acquire_lock_calls_file="$(mktemp)"
+probe_calls_file="$(mktemp)"
+ssh_exec() { return 0; }
+ssh_exec_script() { echo "$build_timeout_output"; return "$RUN_BUILD_TIMEOUT_EXIT_CODE"; }
+ssh_send_archive() { cat >/dev/null; return 0; }
+lock_read() { echo "LOCK_ABSENT"; }
+run_cleanup_old_folders() { return 0; }
+acquire_lock() { echo x >> "$acquire_lock_calls_file"; return 0; }
+release_lock() { return 0; }
+run_probe() { echo x >> "$probe_calls_file"; echo "READY=true
+RESOLUTION=1920x1080"; }
+
+out="$(cd "$tmp_repo" && ( cmd_run "ssh://agent@unreachable-or-fake-host" "" "" "$tmp_repo" ) 2>&1)"
+status=$?
+exit_code_file_content="$(cat "$tmp_repo/evidence"/*/exit-code 2>/dev/null)"
+rm -rf "$tmp_repo/evidence"
+assert_eq "4" "$status" "cmd_run exits 4 when the build step times out"
+assert_eq "exit-code: 4" "$exit_code_file_content" "the exit-code evidence file records 4 for a build timeout"
+assert_contains "$out" "did not finish" "cmd_run's message says the build did not finish in time"
+assert_eq "0" "$(wc -l < "$acquire_lock_calls_file" | tr -d ' ')" "a build timeout never acquires the lock"
+assert_eq "0" "$(wc -l < "$probe_calls_file" | tr -d ' ')" "a build timeout never runs the Readiness check"
+rm -f "$acquire_lock_calls_file" "$probe_calls_file"
+
+# --- Ticket #50 regression guard: an ordinary build failure (nonzero exit,
+# no timeout marker) still maps to exit 2, unchanged by the above. ---
+
+ssh_exec() { return 0; }
+ssh_exec_script() { echo "error MSB1234: something"; return 1; }
+ssh_send_archive() { cat >/dev/null; return 0; }
+lock_read() { echo "LOCK_ABSENT"; }
+run_cleanup_old_folders() { return 0; }
+out="$(cd "$tmp_repo" && ( cmd_run "ssh://agent@unreachable-or-fake-host" "" "" "$tmp_repo" ) 2>&1)"
+status=$?
+rm -rf "$tmp_repo/evidence"
+assert_eq "2" "$status" "an ordinary build failure (no timeout marker) still exits 2"
+assert_contains "$out" "Build failed" "cmd_run's message still says the build failed, not that it timed out"
+
 # --- Ticket #50: a full pass releases the lock twice, safely -- once
 # explicitly right after the test step (promptness: a waiting run should not
 # sit through evidence copy-back), once more via the EXIT trap (a harmless
