@@ -32,6 +32,11 @@ public sealed class CheckInService
     {
         var today = _clock.Today;
 
+        // Only a *granted* check-in blocks a second one the same day; a denied
+        // attempt is not a check-in at all, so a later attempt is evaluated
+        // fresh. See ADR 0011 ("Why only a granted check-in blocks a second
+        // attempt") for why this reading of the Spec's ambiguous wording was
+        // chosen.
         if (_repository.HasGrantedCheckInOn(member.Id, today))
         {
             return CheckInOutcome.AlreadyCheckedInToday;
