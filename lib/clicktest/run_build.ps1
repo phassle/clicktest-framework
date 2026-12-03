@@ -49,6 +49,14 @@ function Invoke-TimedStep {
   $psi.Arguments = "/c $CommandLine > `"$OutLog`" 2>&1"
   $psi.UseShellExecute = $false
   $psi.CreateNoWindow = $true
+  # Set-Location above only moves *PowerShell's own* current location; a
+  # process started directly via [System.Diagnostics.Process]::Start (as
+  # opposed to the Start-Process cmdlet, which is PowerShell-aware) inherits
+  # [Environment]::CurrentDirectory instead, which Set-Location does not
+  # change -- measured live against the real Target: that stayed the SSH
+  # session's own home directory, so dotnet looked for '{{SLN_NAME}}' in the
+  # wrong place. WorkingDirectory must be set explicitly.
+  $psi.WorkingDirectory = '{{REMOTE_DIR}}'
 
   $proc = [System.Diagnostics.Process]::Start($psi)
   $waitMs = [int]([Math]::Max(0, $RemainingSeconds) * 1000)
