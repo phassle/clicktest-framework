@@ -45,7 +45,7 @@ public static class MemberSearch
         }
 
         var matches = members
-            .Where(member => member.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
+            .Where(member => member.Name.StartsWith(query, StringComparison.OrdinalIgnoreCase)) // DEMO BUG (throwaway, never merge)
             .OrderBy(member => member.Name, StringComparer.Ordinal)
             .ToList();
 
