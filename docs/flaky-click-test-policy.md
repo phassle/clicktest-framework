@@ -4,7 +4,7 @@ How a Click test waits, and why a test that fails once stays red. Decided in [ti
 
 ## No sleeps
 
-A Click test never calls `Thread.Sleep`. Every wait is a condition polled through one shared helper, `ClickTestWait` (`tests/TrivialApp.ClickTests/Shared/ClickTestWait.cs`), built on FlaUI's `Retry`.
+A Click test never calls `Thread.Sleep`. Every wait is a condition polled through one shared helper, `ClickTestWait` (`tests/FrontDesk.ClickTests/Shared/ClickTestWait.cs`), built on FlaUI's `Retry`.
 
 | Wait | Limit | Polled every |
 |---|---|---|
