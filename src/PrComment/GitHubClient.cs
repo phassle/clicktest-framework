@@ -78,7 +78,7 @@ public sealed class GitHubClient(string repo)
         try
         {
             File.WriteAllText(tempFile, commentBody);
-            if (existingCommentId is int id)
+            if (existingCommentId is long id)
             {
                 RunGh("api", "--method", "PATCH", $"repos/{repo}/issues/comments/{id}", "-F", $"body=@{tempFile}");
             }
@@ -93,7 +93,7 @@ public sealed class GitHubClient(string repo)
         }
     }
 
-    private int? FindCommentIdContaining(int pullRequestNumber, string marker)
+    private long? FindCommentIdContaining(int pullRequestNumber, string marker)
     {
         // The demo's throwaway PRs never have enough comments to need
         // pagination; a PR with more than 100 comments would need
@@ -105,7 +105,10 @@ public sealed class GitHubClient(string repo)
             var body = comment.GetProperty("body").GetString() ?? string.Empty;
             if (body.Contains(marker, StringComparison.Ordinal))
             {
-                return comment.GetProperty("id").GetInt32();
+                // A comment id is a GitHub database id, which can exceed
+                // Int32.MaxValue (found live: 7362697000) -- GetInt64, not
+                // GetInt32.
+                return comment.GetProperty("id").GetInt64();
             }
         }
 
