@@ -262,13 +262,26 @@ _run_ssh_mode() {
 
   local remote_dir="$RUN_REMOTE_BASE_DIR/$run_id"
   local run_task_name="" shot_task_name=""
-  # release_lock is a safety net here: the normal path below releases the
-  # lock explicitly, right after the test step ends, so a waiting run is not
-  # held up by evidence copy-back. Calling it again on a lock this run never
-  # held (e.g. every exit-5/2/3 path before the lock is ever acquired) is a
-  # harmless no-op -- lock_release.ps1 only removes a lock that is still
-  # RUN_ID's own.
-  trap 'release_lock "$target" "$run_id" >/dev/null 2>&1 || true; cleanup_run_remote_side "$target" "$remote_dir" "$run_task_name" "$shot_task_name"' EXIT
+  # The EXIT trap below reads plain (non-local) _RUN_EXIT_* variables, which
+  # _run_exit_cleanup (defined further down) uses, rather than reading
+  # "$target"/"$run_id"/etc. as local variables directly from the trap
+  # string. Measured difference between bash versions while building this
+  # ticket: a trap string that names a *local* variable can find it merely
+  # unset on one bash (silently skipping the safety-net release, since
+  # `set -u` turns that into an error inside the trap) while the same trap
+  # finds it still bound on another -- see docs/adr/0007-queue-lock-and-
+  # isolation.md. Plain variables read the same way on every bash tested.
+  # release_lock itself is a safety net here: the normal/timeout paths below
+  # also release the lock explicitly, right after the test step ends, so a
+  # waiting run is not held up by evidence copy-back; the trap calling it
+  # again afterward on a lock this run no longer holds is a harmless no-op
+  # (lock_release.ps1 only removes a lock that is still RUN_ID's own).
+  _RUN_EXIT_TARGET="$target"
+  _RUN_EXIT_RUN_ID="$run_id"
+  _RUN_EXIT_REMOTE_DIR="$remote_dir"
+  _RUN_EXIT_TASK_NAME=""
+  _RUN_EXIT_SHOT_TASK_NAME=""
+  trap '_run_exit_cleanup' EXIT
 
   # --- Per-run folder cleanup (ticket #50): spare whoever currently holds
   # the lock (if anyone), delete every other folder older than 24 hours.
@@ -328,16 +341,17 @@ _run_ssh_mode() {
   # --- Readiness check, now that the lock is held (Spec acceptance
   # criterion: "the Readiness check runs after the lock is taken, so a check
   # never judges a desktop that another run is using"), naming the restore
-  # command when the Desktop session is specifically disconnected. The lock
-  # is released before exiting here: a Target that is not ready should not
-  # stay blocked for another run that might find it ready.
+  # command when the Desktop session is specifically disconnected. Exiting
+  # here fires the EXIT trap immediately (there is no evidence copy-back in
+  # between, unlike the test-step paths further down), which releases the
+  # lock: a Target that is not ready should not stay blocked for another run
+  # that might find it ready.
   local report probe_status=0
   report="$(run_probe "$target")" || probe_status=$?
   if ! parse_readiness_report "$report"; then
     {
       echo "Could not reach the Target at '$target' (probe exit $probe_status)."
     } | tee "$evidence_dir/not-ready.txt" >&2
-    release_lock "$target" "$run_id" >/dev/null 2>&1 || true
     echo "Evidence: evidence/$run_id"
     exit 3
   fi
@@ -353,7 +367,6 @@ _run_ssh_mode() {
     if [[ "$reason_text" == *isconnected* ]]; then
       echo "Restore the Desktop session with: clicktest restore --target $target" | tee -a "$evidence_dir/not-ready.txt" >&2
     fi
-    release_lock "$target" "$run_id" >/dev/null 2>&1 || true
     echo "Evidence: evidence/$run_id"
     exit 3
   fi
@@ -377,6 +390,7 @@ _run_ssh_mode() {
   ssh_write_remote_file "$target" "$wrapper_path" "$wrapper_script" >/dev/null
 
   run_task_name="$(task_name_for_run "$run_id")"
+  _RUN_EXIT_TASK_NAME="$run_task_name"
   ssh_exec "$target" "$(schtasks_create_command "$run_task_name" "$wrapper_path")" >/dev/null
   ssh_exec "$target" "schtasks /run /tn $run_task_name" >/dev/null
 
@@ -394,8 +408,11 @@ _run_ssh_mode() {
     _run_handle_timeout "$target" "$remote_dir" "$run_id" "$evidence_dir" "$timeout_seconds" \
       "$run_task_name" "$pid_file" "$output_log"
     shot_task_name="$(shot_task_name_for_run "$run_id")"
+    _RUN_EXIT_SHOT_TASK_NAME="$shot_task_name"
     # The test step has ended (killed and the task ended, above), so the
-    # lock is released now rather than waiting for evidence copy-back.
+    # lock is released now rather than waiting for evidence copy-back. The
+    # EXIT trap calls release_lock again at process exit regardless -- a
+    # harmless no-op repeat once this run no longer owns the lock.
     release_lock "$target" "$run_id" >/dev/null 2>&1 || true
     echo "Evidence: evidence/$run_id"
     exit 4
@@ -405,7 +422,9 @@ _run_ssh_mode() {
   # step has ended), then collect Evidence and map the wrapper's own exit
   # code (0 = every Click test passed, else 1). Evidence copy-back needs no
   # Desktop session, so it is deliberately left outside the lock, the same
-  # way fetching and building are (ticket #33's decision).
+  # way fetching and building are (ticket #33's decision). The EXIT trap
+  # calls release_lock again at process exit regardless -- a harmless no-op
+  # repeat once this run no longer owns the lock.
   local test_exit
   test_exit="$(remote_read_file "$target" "$exitcode_file")"
   release_lock "$target" "$run_id" >/dev/null 2>&1 || true
@@ -422,6 +441,19 @@ _run_ssh_mode() {
     echo "Evidence: evidence/$run_id"
     exit 1
   fi
+}
+
+# _run_exit_cleanup
+# The EXIT trap's own body (ticket #50). Reads the plain (non-local)
+# _RUN_EXIT_* variables _run_ssh_mode mirrors its own locals into, rather
+# than the trap string reading those locals directly -- see _run_ssh_mode's
+# own comment, by its `trap` line, for why. Runs once per process exit, for
+# every ssh:// mode exit path (including the exit-5/2/3 paths that run
+# before the lock is ever acquired, where release_lock's own no-op-if-not-
+# owner check makes this a harmless call).
+_run_exit_cleanup() {
+  release_lock "$_RUN_EXIT_TARGET" "$_RUN_EXIT_RUN_ID" >/dev/null 2>&1 || true
+  cleanup_run_remote_side "$_RUN_EXIT_TARGET" "$_RUN_EXIT_REMOTE_DIR" "$_RUN_EXIT_TASK_NAME" "$_RUN_EXIT_SHOT_TASK_NAME"
 }
 
 # _run_handle_timeout TARGET REMOTE_DIR RUN_ID EVIDENCE_DIR TIMEOUT_SECONDS

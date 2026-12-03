@@ -66,6 +66,19 @@ assert_contains() {
   fi
 }
 
+assert_not_contains() {
+  local haystack="$1" needle="$2" message="$3"
+  tests_run=$((tests_run + 1))
+  if [[ "$haystack" == *"$needle"* ]]; then
+    echo "FAIL: $message"
+    echo "  expected NOT to contain: $needle"
+    echo "  actual:                  $haystack"
+    failures=$((failures + 1))
+  else
+    echo "PASS: $message"
+  fi
+}
+
 # --- A throwaway, clean, pushed repo, so cmd_run's preconditions pass and
 # every test below reaches the readiness precheck.
 tmp_repo="$(mktemp -d)"
@@ -209,7 +222,16 @@ rm -f "$order_file"
 
 # --- Ticket #50: a readiness failure after the lock is held releases the
 # lock (so a Target that is not ready does not stay blocked for someone
-# else).
+# else), via the EXIT trap alone -- there is no explicit release_lock call
+# on this path any more (see run.sh's own comment by the Readiness check).
+# This is also the regression test for the bug the ticket's report
+# describes: a trap that reads "$target"/"$run_id" as *local* variables
+# measurably behaved differently across bash versions (one bash found them
+# unset by the time the trap fired, silently skipping the release under
+# `set -u`); release_calls_file below captures the exact arguments
+# release_lock was called with, so a regression back to that bug would show
+# up as either zero calls or a call with an empty target/run_id, not just a
+# wrong count.
 
 release_calls_file="$(mktemp)"
 ssh_exec() { return 0; }
@@ -218,13 +240,17 @@ ssh_send_archive() { cat >/dev/null; return 0; }
 lock_read() { echo "LOCK_ABSENT"; }
 run_cleanup_old_folders() { return 0; }
 acquire_lock() { return 0; }
-release_lock() { echo x >> "$release_calls_file"; return 0; }
+release_lock() { echo "$1|$2" >> "$release_calls_file"; return 0; }
 run_probe() { return 255; }
 out="$(cd "$tmp_repo" && ( cmd_run "ssh://agent@unreachable-or-fake-host" "" "" "$tmp_repo" ) 2>&1)"
 status=$?
 rm -rf "$tmp_repo/evidence"
 assert_eq "3" "$status" "cmd_run exits 3 when the Target is unreachable at the post-lock Readiness check"
-assert_eq "1" "$(wc -l < "$release_calls_file" | tr -d ' ')" "cmd_run releases the lock when the post-lock Readiness check fails"
+assert_eq "1" "$(wc -l < "$release_calls_file" | tr -d ' ')" "cmd_run releases the lock (via the EXIT trap) when the post-lock Readiness check fails"
+assert_eq "ssh://agent@unreachable-or-fake-host" "$(cut -d'|' -f1 "$release_calls_file")" "the trap's release_lock call carries the real target, not an unset/empty one"
+run_id_in_message="$(grep -o 'Run [^:]*' <<< "$out" | head -1 | cut -d' ' -f2)"
+assert_eq "$run_id_in_message" "$(cut -d'|' -f2 "$release_calls_file")" "the trap's release_lock call carries this run's own run id, not an unset/empty one"
+assert_not_contains "$out" "unbound variable" "the EXIT trap never raises an unbound-variable error under set -u"
 rm -f "$release_calls_file"
 
 # --- Ticket #50: acquire_lock giving up (busy Target) maps to exit 6 -------
@@ -241,6 +267,38 @@ status=$?
 rm -rf "$tmp_repo/evidence"
 assert_eq "6" "$status" "cmd_run exits 6 when acquire_lock gives up on a busy Target"
 assert_contains "$out" "Evidence: evidence/" "cmd_run still ends with the Evidence line on exit 6"
+
+# --- Ticket #50: a full pass releases the lock twice, safely -- once
+# explicitly right after the test step (promptness: a waiting run should not
+# sit through evidence copy-back), once more via the EXIT trap (a harmless
+# no-op repeat). This is the one test in this file that reaches past the
+# scheduled-task wait loop, so every remaining Target-touching primitive is
+# faked: remote_path_exists reports the exit-code file present immediately
+# (no real 3-second polling), remote_read_file supplies a passing exit code,
+# and scp_fetch_evidence (used by _run_collect_evidence) is a no-op.
+
+release_calls_file="$(mktemp)"
+ssh_exec() { return 0; }
+ssh_exec_script() { echo "build ok"; return 0; }
+ssh_send_archive() { cat >/dev/null; return 0; }
+ssh_write_remote_file() { return 0; }
+lock_read() { echo "LOCK_ABSENT"; }
+run_cleanup_old_folders() { return 0; }
+acquire_lock() { return 0; }
+release_lock() { echo x >> "$release_calls_file"; return 0; }
+run_probe() { echo "READY=true
+RESOLUTION=1920x1080"; }
+remote_path_exists() { return 0; }
+remote_read_file() { echo "0"; }
+scp_fetch_evidence() { return 0; }
+
+out="$(cd "$tmp_repo" && ( cmd_run "ssh://agent@unreachable-or-fake-host" "" "" "$tmp_repo" ) 2>&1)"
+status=$?
+rm -rf "$tmp_repo/evidence"
+assert_eq "0" "$status" "cmd_run exits 0 on a full pass, past the scheduled-task wait loop"
+assert_eq "2" "$(wc -l < "$release_calls_file" | tr -d ' ')" "a full pass releases the lock twice (the explicit call, then the EXIT trap's harmless repeat)"
+assert_not_contains "$out" "unbound variable" "the EXIT trap never raises an unbound-variable error on the success path either"
+rm -f "$release_calls_file"
 
 # --- Ticket #50: a malformed --wait is rejected before anything is touched -
 
