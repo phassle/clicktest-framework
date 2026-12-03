@@ -112,14 +112,36 @@ $disconnectScript = Join-Path $clicktestDir 'disconnect-to-console.ps1'
 @'
 # Reconnects the current user's active session onto the physical console, so
 # that closing the Remote Desktop window disconnects Remote Desktop without
-# leaving the Desktop session locked.
-$line = quser $env:USERNAME 2>$null | Select-Object -Skip 1 |
-    Where-Object { $_ -match '\bActive\b' } | Select-Object -First 1
-if (-not $line) {
+# leaving the Desktop session locked. Runs standalone, from a desktop
+# shortcut, long after bootstrap, on a machine with no repo checkout to
+# dot-source from -- so Get-ActiveSessionId below is a copy, not a
+# reference. It must stay byte-identical to the same-named function in
+# lib/clicktest/restore_judge.ps1 (which is unit-tested, see
+# tests/clicktest/restore_judge_test.ps1); this bootstrap script cannot
+# unit-test it the same way, since it never runs except on a real Windows
+# machine, so tests/azure/bootstrap_disconnect_script_test.ps1 instead pins
+# this copy and the original to stay identical.
+function Get-ActiveSessionId {
+    param([AllowNull()] [string[]] $QuserLines)
+
+    if (-not $QuserLines -or $QuserLines.Count -lt 2) { return $null }
+
+    $dataRows = $QuserLines | Select-Object -Skip 1
+    foreach ($row in $dataRows) {
+        if ($row -match '\bActive\b') {
+            $fields = $row.TrimStart('>').Trim() -split '\s+'
+            return $fields[2]
+        }
+    }
+    return $null
+}
+
+$quserLines = quser $env:USERNAME 2>$null
+$sessionId = Get-ActiveSessionId -QuserLines $quserLines
+if (-not $sessionId) {
     Write-Host "No active session found for $env:USERNAME."
     exit 1
 }
-$sessionId = ($line.TrimStart('>').Trim() -split '\s+')[2]
 & "$env:windir\System32\tscon.exe" $sessionId /dest:console
 '@ | Set-Content -Path $disconnectScript -Encoding ascii
 
