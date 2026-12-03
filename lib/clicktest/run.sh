@@ -26,6 +26,16 @@ readonly RUN_SHOT_WAIT_SECONDS=30
 readonly RUN_REMOTE_BASE_DIR='C:/clicktest/runs'
 readonly RUN_SLN_NAME='FrontDesk.sln'
 readonly RUN_TEST_FILTER='FullyQualifiedName~FrontDesk.ClickTests'
+# The test step runs this one project directly, not RUN_SLN_NAME (ticket 47,
+# found live): a solution-level `dotnet test` runs every test project in the
+# solution as its own sequential vstest invocation, and every one of them
+# writes to the *same* --logger trx filename in the same --results-directory,
+# so only the last invocation's results survive -- silently, since 0
+# executed/0 failed still exits 0. Naming this one project directly makes
+# that a non-issue: there is only ever one vstest invocation, one TRX. The
+# build step still restores/builds RUN_SLN_NAME, since this project's
+# ProjectReference to FrontDesk needs the solution-wide restore.
+readonly RUN_CLICKTESTS_PROJECT='tests/FrontDesk.ClickTests/FrontDesk.ClickTests.csproj'
 
 # generate_run_id COMMIT_SHORT_SHA [TIMESTAMP] [RANDOM_SUFFIX]
 # The run id (Spec, "The Run command": "the UTC start time, the short commit
@@ -306,7 +316,7 @@ _run_ssh_mode() {
   local wrapper_script
   wrapper_script="$(render_template "$CLICKTEST_LIB_DIR/run_wrapper.ps1" \
     "PID_FILE=$pid_file" "REMOTE_DIR=$remote_dir" "EVIDENCE_DIR=$evidence_subdir" \
-    "SLN_NAME=$RUN_SLN_NAME" "TEST_FILTER=$RUN_TEST_FILTER" "TRX_DIR=$trx_dir" \
+    "PROJECT_PATH=$RUN_CLICKTESTS_PROJECT" "TEST_FILTER=$RUN_TEST_FILTER" "TRX_DIR=$trx_dir" \
     "OUTPUT_LOG=$output_log" "EXITCODE_FILE=$exitcode_file")"
   ssh_write_remote_file "$target" "$wrapper_path" "$wrapper_script" >/dev/null
 
@@ -460,7 +470,7 @@ _run_local_mode() {
 
   local output_log="$evidence_dir/output.log"
   local test_status=0
-  run_local_test "$repo_dir" "$RUN_SLN_NAME" "$RUN_TEST_FILTER" "$evidence_dir" "$output_log" "$timeout_seconds"
+  run_local_test "$repo_dir" "$RUN_CLICKTESTS_PROJECT" "$RUN_TEST_FILTER" "$evidence_dir" "$output_log" "$timeout_seconds"
   test_status=$?
 
   if [[ "$test_status" -eq 124 ]]; then
@@ -502,7 +512,7 @@ run_local_build() {
   )
 }
 
-# run_local_test REPO_DIR SLN_NAME TEST_FILTER EVIDENCE_DIR OUTPUT_LOG TIMEOUT_SECONDS
+# run_local_test REPO_DIR PROJECT_PATH TEST_FILTER EVIDENCE_DIR OUTPUT_LOG TIMEOUT_SECONDS
 # Runs the Click tests directly, with CLICKTEST_EVIDENCE_DIR set so the test
 # project writes its screenshots and tree dumps straight into EVIDENCE_DIR
 # (the same flat layout ssh:// mode collects into). Writes combined
@@ -512,6 +522,16 @@ run_local_build() {
 # exceeded, after killing the test process tree and capturing a desktop
 # screenshot the same way ssh:// mode's timeout path does (reusing
 # run_screenshot.ps1 through ssh_exec_script's own "local" branch).
+#
+# PROJECT_PATH names the Click test project directly (RUN_CLICKTESTS_PROJECT),
+# not the whole solution -- ticket 47, found live: a solution-level
+# `dotnet test <sln>` runs every test project in the solution as its own
+# vstest invocation, one after another, each one writing to the *same*
+# --logger trx filename in the same --results-directory, so only the *last*
+# project's results survive; `dotnet test` still exits 0 when this happens,
+# since "0 executed, 0 failed" reads as a pass. Naming one project directly
+# means there is only ever one vstest invocation here, so this race cannot
+# happen. See docs/known-limitations.md and docs/adr/0008-pr-comment-per-scenario.md.
 #
 # --results-directory is deliberately a throwaway directory, not
 # EVIDENCE_DIR itself: confirmed live on the hosted runner while building
@@ -532,14 +552,14 @@ run_local_build() {
 # session; overridden by a fake in tests. Needs a real Windows Desktop
 # session to verify for real.
 run_local_test() {
-  local repo_dir="$1" sln_name="$2" test_filter="$3" evidence_dir="$4" output_log="$5" timeout_seconds="$6"
+  local repo_dir="$1" project_path="$2" test_filter="$3" evidence_dir="$4" output_log="$5" timeout_seconds="$6"
 
   local trx_dir
   trx_dir="$(mktemp -d)"
 
   (
     cd "$repo_dir" || exit 125
-    CLICKTEST_EVIDENCE_DIR="$evidence_dir" dotnet test "$sln_name" --configuration Release --no-build \
+    CLICKTEST_EVIDENCE_DIR="$evidence_dir" dotnet test "$project_path" --configuration Release --no-build \
       --filter "$test_filter" --logger "trx;LogFileName=test-results.trx" \
       --results-directory "$trx_dir" 2>&1
   ) > "$output_log" 2>&1 &
