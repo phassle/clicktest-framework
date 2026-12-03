@@ -102,25 +102,32 @@ already-ready, nothing-touched path was confirmed live against the real Target
 `vm-appqapoc-01` (its Desktop session was already active): `clicktest check` reported
 `Target is ready.` immediately before the attempt.
 
-**Pending live proof — the actual open point.** Whether `tscon` issued over SSH genuinely
-reconnects a *disconnected* Remote Desktop session onto the console (as opposed to the
-"already ready, nothing to do" path just confirmed) has **not** been measured yet. Producing
-a genuinely disconnected session needs a person with a Remote Desktop client to connect,
-then disconnect without reconnecting to the console (an agent was told not to do this
-itself, to avoid risking the Target's session for other runs in progress — see
-`infra/azure/HUMAN-CHECKLIST-44.md` for the exact steps and expected output). Until that is
-run:
+**Live proof, 2026-12-03, run with a person following `infra/azure/HUMAN-CHECKLIST-44.md`.**
+
+1. `clicktest check`: exit 0, `Target is ready.`
+2. A person connected with Remote Desktop and closed the window without signing out.
+   `quser` showed the session as `Disc`, and `clicktest check` exited 3 with
+   "The Desktop session is disconnected (state: Disconnected)".
+3. `clicktest restore`: the move to the console ran, the re-check still reported the
+   session disconnected, so the command rebooted the Target and exited 3 with
+   "Reboot issued".
+4. The Target was back about 20 seconds later. Its boot time confirmed a real reboot,
+   auto-logon gave an Active console session, and `clicktest check` exited 0.
 
 | Open point | Answer |
 |---|---|
-| Does moving a genuinely disconnected session to the console over SSH work? | **Pending live proof.** See `infra/azure/HUMAN-CHECKLIST-44.md`, step 2. This section gets its result filled in once that checklist is run. |
+| Does moving a genuinely disconnected session to the console over SSH work? | **No.** `tscon` issued over SSH did not reconnect the disconnected session; the session was still `Disc` when the command re-checked it. |
 
-**If it does not work:** the restore command's "move to console" step becomes a no-op in
-practice (its own errors are swallowed; see `move_session_to_console`'s comment) and every
-restore falls straight through to the reboot — i.e. **the restore command is the reboot
-alone**, exactly the Spec's named fallback, with no code change needed: `cmd_restore`
-already re-probes after attempting the move and only declares success when the Readiness
-check actually passes again.
+**So the restore command is, in practice, the reboot alone**, which is the Spec's named
+fallback. No code change was needed: `cmd_restore` re-probes after the move and reboots when
+the Readiness check still fails, and the reboot plus auto-logon did restore a ready
+Target. A restore therefore costs a reboot and ends with exit 3 ("run `clicktest check`
+again"), not exit 0. The "Disconnect to console" desktop shortcut from `bootstrap.ps1`,
+used *before* closing Remote Desktop, remains the way to leave the Target without a reboot.
+
+Two possible follow-ups, not done here:
+- Run `tscon` from a scheduled task in the user's session instead of directly over SSH.
+- Let `restore` wait for the Target and re-check after the reboot, so it can end with exit 0.
 
 **Considered options**
 

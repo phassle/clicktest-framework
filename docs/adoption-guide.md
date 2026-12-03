@@ -193,11 +193,10 @@ know these before you read this repo's "Done" as "finished":
   acceptance checks still open**, each needing a person with Azure access following
   `infra/azure/HUMAN-CHECKLIST.md`: the create script rejecting a wide-open SSH source, a
   precondition broken on purpose, and delete-and-recreate giving a working Target again.
-- **[Ticket #44](https://github.com/phassle/App-QA-POC/issues/44)'s live proof that
-  `clicktest restore` reconnects a genuinely disconnected Remote Desktop session is still
-  pending.** It needs a person with a Remote Desktop client, following
-  `infra/azure/HUMAN-CHECKLIST-44.md`; until it is run, treat `clicktest restore` as
-  unit-tested only for that path, not demonstrated against a real disconnect.
+- **`clicktest restore` reboots the Target to recover a disconnected Remote Desktop
+  session** ([ticket #44](https://github.com/phassle/App-QA-POC/issues/44), shown live on
+  2026-12-03). `tscon` over SSH did not reconnect the session. Leave Remote Desktop with the
+  "Disconnect to console" desktop shortcut to avoid the reboot. See ADR 0003.
 
 ## Follow-up issues
 

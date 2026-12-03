@@ -226,7 +226,7 @@ Last updated 3 December 2026.
 | Trivial app with one Click test, green on the hosted runner | [#41](https://github.com/phassle/App-QA-POC/issues/41) | Done, then retired by #46 once the front desk app replaced it |
 | An Azure Target that passes the Readiness check | [#42](https://github.com/phassle/App-QA-POC/issues/42) | The machine exists and passes. Three checks remain |
 | `clicktest run` over SSH | [#43](https://github.com/phassle/App-QA-POC/issues/43) | Done. Green from a Mac against the Target |
-| Restore command, and leaving Remote Desktop safely | [#44](https://github.com/phassle/App-QA-POC/issues/44) | In progress |
+| Restore command, and leaving Remote Desktop safely | [#44](https://github.com/phassle/App-QA-POC/issues/44) | Done. Shown live: a disconnected session is restored by a reboot, because `tscon` over SSH does not reconnect it. See [ADR 0003](docs/adr/0003-run-over-ssh.md) |
 | A deliberate bug turns both loops red | [#45](https://github.com/phassle/App-QA-POC/issues/45) | Done. `clicktest run --target local` built; both loops demonstrated red, then green |
 | Front desk app: search for a member | [#46](https://github.com/phassle/App-QA-POC/issues/46) | Done. Four Click tests (AS-1, AS-4, AS-5, AS-6), fixture is a mock (see known limitations) |
 | Pull request comment per Scenario | [#47](https://github.com/phassle/App-QA-POC/issues/47) | Not started |
