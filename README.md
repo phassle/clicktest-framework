@@ -235,7 +235,7 @@ Last updated 3 December 2026.
 | Several agents on one Target: the queue | [#50](https://github.com/phassle/App-QA-POC/issues/50) | Done. Lock, wait/stale-takeover, per-run-folder cleanup and `restore`'s refusal built; two simultaneous runs (one building while the other tests) demonstrated live, see [ADR 0007](docs/adr/0007-queue-lock-and-isolation.md) |
 | `spec-to-scenarios` fits a desktop Spec | [#51](https://github.com/phassle/App-QA-POC/issues/51) | Done |
 | Check in a member, and the demo steps | [#52](https://github.com/phassle/App-QA-POC/issues/52) | Done. Four Click tests (AS-3, AS-10, AS-11, AS-12), green on the real Target; a second deliberate-bug branch and pull request kept open as the counter-example; see [ADR 0011](docs/adr/0011-check-in-and-demo-wrap-up.md) and `docs/demo-steps.md` |
-| Adoption guide and known limitations | [#53](https://github.com/phassle/App-QA-POC/issues/53) | Not started |
+| Adoption guide and known limitations | [#53](https://github.com/phassle/App-QA-POC/issues/53) | Done. `docs/adoption-guide.md`, the choices table and [ADR 0012](docs/adr/0012-adoption-guide-and-follow-ups.md); follow-ups [#62](https://github.com/phassle/App-QA-POC/issues/62)/[#63](https://github.com/phassle/App-QA-POC/issues/63) opened, parked issues [#15](https://github.com/phassle/App-QA-POC/issues/15)-[#18](https://github.com/phassle/App-QA-POC/issues/18) commented and left open |
 
 The order the tickets depend on each other:
 
@@ -299,6 +299,7 @@ dotnet test FrontDesk.sln
 | `infra/azure/` | Scripts that create a Target in Azure, with their own README |
 | `docs/adr/` | One record per decision, with the reason and the rejected options |
 | `docs/known-limitations.md` | What the demo does not prove |
+| `docs/adoption-guide.md` | How to set up the same thing for a different app |
 | `GLOSSARY.md` | The vocabulary |
 | `specs/` | Briefs for the Specs |
 
