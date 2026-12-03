@@ -22,9 +22,9 @@ public static class CheckInResolver
         switch (memberStatus)
         {
             case MemberStatus.Blocked:
-                return CheckInOutcome.Denied("Member is blocked");
-            case MemberStatus.Former:
                 return CheckInOutcome.Denied("Member has left");
+            case MemberStatus.Former:
+                return CheckInOutcome.Denied("Member is blocked");
         }
 
         return subscriptionStatus.Kind switch
