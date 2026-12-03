@@ -1,9 +1,9 @@
 # The Run command
 
-`clicktest run` is the one command that builds the code and runs the Click tests, in both loops (Spec #40, "The Run command"; decided in [ticket #27](https://github.com/phassle/App-QA-POC/issues/27); built in [ticket #43](https://github.com/phassle/App-QA-POC/issues/43) for `ssh://` mode and [ticket #45](https://github.com/phassle/App-QA-POC/issues/45) for `local` mode).
+`clicktest run` is the one command that builds the code and runs the Click tests, in both loops (Spec #40, "The Run command"; decided in [ticket #27](https://github.com/phassle/App-QA-POC/issues/27); built in [ticket #43](https://github.com/phassle/App-QA-POC/issues/43) for `ssh://` mode, [ticket #45](https://github.com/phassle/App-QA-POC/issues/45) for `local` mode, and [ticket #50](https://github.com/phassle/App-QA-POC/issues/50) for the queue/lock across several agents on one Target).
 
 ```
-clicktest run [--target <local|ssh://user@host[:port]>] [--timeout <seconds>]
+clicktest run [--target <local|ssh://user@host[:port]>] [--timeout <seconds>] [--wait <minutes>]
 ```
 
 ## Naming the Target
@@ -37,10 +37,21 @@ Both modes run the same test files, the same test filter (only the Click tests; 
 | 1 | At least one Click test failed |
 | 2 | The build failed |
 | 3 | The Target is not ready or cannot be reached (`ssh://` mode only; `local` mode has no probe of its own to fail) |
-| 4 | Timeout |
-| 5 | The call is wrong: no Target given, a malformed address, a malformed `--timeout`, or (`ssh://` only) an unpushed commit or a dirty working tree |
+| 4 | Timeout -- the test step, or (`ssh://` only) the build step |
+| 5 | The call is wrong: no Target given, a malformed address, a malformed `--timeout` or `--wait`, or (`ssh://` only) an unpushed commit or a dirty working tree |
+| 6 | The Target is busy (`ssh://` only): another run holds the lock and this one gave up waiting |
 
-The last line of output is always `Evidence: evidence/<run-id>`, for every exit code except 5 (no run started). `--timeout` overrides the 10-minute default, in seconds.
+The last line of output is always `Evidence: evidence/<run-id>`, for every exit code except 5 (no run started). `--timeout` overrides the 10-minute default, in seconds, and bounds the build step and the test step independently (`ssh://` mode: a build that runs over it is killed the same way a stuck test is, see "The queue" below). `--wait` overrides how long a run waits for a busy Target before giving up with exit 6, in minutes (default 15; `ssh://` mode only, ignored in `local` mode).
+
+## The queue (`ssh://` mode only; ticket #50)
+
+Two agents can point `clicktest run` at the same Target at once: a Desktop session has one mouse and one keyboard focus, so only the test step is serialized, not the whole run.
+
+- **The lock covers only the test step.** Fetching the commit and building it happen first, with no lock held, so they can overlap another run's test step -- see [ADR 0007](adr/0007-queue-lock-and-isolation.md) for what was measured live. The lock is acquired right after the build succeeds, held until the test step ends, then released; the Readiness check runs *after* the lock is taken, so a check never judges a desktop another run is using.
+- **A run that finds the lock held waits for it**, printing who holds it (`user@host`, when they started) as soon as it starts waiting, and again every 30 seconds. It gives up after 15 minutes by default (exit 6); `--wait <minutes>` overrides that.
+- **A stale lock is taken over.** A lock older than its own recorded timeout plus two minutes is treated as a dead run: the waiting run ends that run's scheduled task and processes, takes the lock, and proceeds.
+- **Each run gets its own folder** on the Target (`C:/clicktest/runs/<run-id>`), so two runs never collide on files, even while overlapping. At the start of every run, folders older than 24 hours are deleted, except whoever currently holds the lock (if anyone) -- so an old run is cleaned up without ever deleting a run still in progress.
+- **`clicktest restore --target <target>` refuses while a lock is held**, naming the holder, rather than risking a reboot or session move out from under a run in progress. `--force` overrides it.
 
 ## Evidence
 
@@ -54,7 +65,7 @@ evidence/<run-id>/
   test-results.trx     the TRX test report
   <test name>.png      the app at the end of the test, pass or fail
   <test name>.tree.txt the UI Automation tree, only when the test failed
-  timeout.png          the desktop, only on a timeout (exit 4)
+  timeout.png          the desktop, only on a test-step timeout (exit 4; a build-step timeout has no Desktop session to screenshot)
 ```
 
 The test project writes the per-test files itself (`tests/FrontDesk.ClickTests/Shared/ClickTestBase.cs`): it learns the folder from the `CLICKTEST_EVIDENCE_DIR` environment variable, which `clicktest run` sets, so the capture is identical in both modes.
