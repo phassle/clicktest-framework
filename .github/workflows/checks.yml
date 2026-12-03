@@ -41,6 +41,13 @@ jobs:
       - name: Front desk logic unit tests (dotnet test)
         run: dotnet test tests/FrontDesk.Core.Tests/FrontDesk.Core.Tests.csproj --configuration Release
 
+      # The PR comment script's Gherkin parser, TRX reader, Scenario matcher
+      # and comment renderer are plain net8.0 logic for the same reason
+      # (ticket 47; Spec 40, "Testing Decisions": unit tests for the Gherkin
+      # parser and the matching, including "no test" and a duplicate).
+      - name: PR comment script unit tests (dotnet test)
+        run: dotnet test tests/PrComment.Core.Tests/PrComment.Core.Tests.csproj --configuration Release
+
       - name: Lint the workflows
         run: |
           bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash) 1.7.7

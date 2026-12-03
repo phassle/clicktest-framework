@@ -195,6 +195,29 @@ else
 fi
 rm -f "$tmp_template"
 
+# --- RUN_CLICKTESTS_PROJECT / run_wrapper.ps1 (ticket 47, found live: a
+# solution-level `dotnet test` runs every test project in FrontDesk.sln as
+# its own vstest invocation, each overwriting the same TRX file in the same
+# --results-directory, so only the last project's results survive, silently,
+# since "0 executed, 0 failed" still exits 0. The test step must target the
+# Click test project directly -- these two checks lock that in: the rendered
+# wrapper script names the project, not the solution, and the constant
+# itself is not the solution file.) ---
+
+assert_not_contains "$RUN_CLICKTESTS_PROJECT" "$RUN_SLN_NAME" \
+  "RUN_CLICKTESTS_PROJECT is not RUN_SLN_NAME (the test step must not target the whole solution)"
+assert_contains "$RUN_CLICKTESTS_PROJECT" ".csproj" \
+  "RUN_CLICKTESTS_PROJECT names a single project file"
+
+wrapper_rendered="$(render_template "$CLICKTEST_LIB_DIR/run_wrapper.ps1" \
+  "PID_FILE=C:/pid.txt" "REMOTE_DIR=C:/remote" "EVIDENCE_DIR=C:/remote/evidence" \
+  "PROJECT_PATH=$RUN_CLICKTESTS_PROJECT" "TEST_FILTER=$RUN_TEST_FILTER" "TRX_DIR=C:/remote/trx" \
+  "OUTPUT_LOG=C:/remote/output.log" "EXITCODE_FILE=C:/remote/exitcode.txt")"
+assert_contains "$wrapper_rendered" "dotnet test '$RUN_CLICKTESTS_PROJECT'" \
+  "run_wrapper.ps1's dotnet test targets the Click test project directly"
+assert_not_contains "$wrapper_rendered" "dotnet test '$RUN_SLN_NAME'" \
+  "run_wrapper.ps1's dotnet test does not target the whole solution"
+
 echo
 echo "$tests_run tests, $failures failures"
 [[ "$failures" -eq 0 ]]
