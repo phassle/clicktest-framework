@@ -6,8 +6,8 @@ namespace FrontDesk.ClickTests;
 /// <summary>
 /// The page object for the front desk app's main window (ticket 34): the
 /// only place that knows its AutomationId values and calls FlaUI. Offers
-/// what a user can do and see, in the user's terms -- AC1's search, so far
-/// (ticket 46).
+/// what a user can do and see, in the user's terms -- AC1's search (ticket
+/// 46) and AC2's subscription status (ticket 49).
 /// </summary>
 public sealed class FrontDeskWindow
 {
@@ -56,6 +56,60 @@ public sealed class FrontDeskWindow
     /// <summary>Whether a row for this member name and member status is in the results.</summary>
     public bool HasResult(string name, string memberStatus) =>
         ReadResultRows().Any(row => row.Name == name && row.MemberStatus == memberStatus);
+
+    /// <summary>
+    /// Selects the result row for this member name, as a staff member would
+    /// click it, so that the subscription status label updates for them
+    /// (AC2: "the staff member selects ..."). Rows carry no AutomationId of
+    /// their own (ticket 31: found by content), so this finds the row by
+    /// its Name cell's text and acts on that cell through the Invoke
+    /// pattern -- confirmed live against the real Target while building
+    /// this ticket that a DataGridView cell's InvokePattern both works
+    /// (unlike a click simulated at screen coordinates, which ADR 0009
+    /// found unreliable when the app's window is not the foreground
+    /// window) and sets the grid's CurrentCell, which is what drives the
+    /// subscription status label (see FrontDeskForm.ShowSubscriptionStatusForSelection).
+    /// </summary>
+    public void SelectMember(string name)
+    {
+        var grid = ClickTestWait.ForElement(
+            () => _window.FindFirstDescendant(cf => cf.ByAutomationId("ResultsDataGridView"))?.AsDataGridView(),
+            "ResultsDataGridView");
+
+        DataGridViewRow? matchingRow = null;
+        foreach (var row in grid.Rows)
+        {
+            if (row.Cells[0].Value == name)
+            {
+                matchingRow = row;
+                break;
+            }
+        }
+
+        if (matchingRow is null)
+        {
+            throw new InvalidOperationException($"No result row for \"{name}\" was found to select.");
+        }
+
+        var nameCell = matchingRow.Cells[0];
+        var invokePattern = nameCell.Patterns.Invoke.PatternOrDefault
+            ?? throw new InvalidOperationException($"The result row for \"{name}\" does not support the Invoke pattern.");
+        invokePattern.Invoke();
+    }
+
+    /// <summary>The subscription status the label currently shows for the selected member (AC2: "the subscription status shows ...").</summary>
+    public string SubscriptionStatusText => FindSubscriptionStatusLabel().Text;
+
+    /// <summary>Waits for the subscription status label to show the given text.</summary>
+    public void WaitForSubscriptionStatus(string expected) =>
+        ClickTestWait.ForCondition(
+            () => FindSubscriptionStatusLabel().Text == expected,
+            $"SubscriptionStatusLabel text == \"{expected}\"");
+
+    private Label FindSubscriptionStatusLabel() =>
+        ClickTestWait.ForElement(
+            () => _window.FindFirstDescendant(cf => cf.ByAutomationId("SubscriptionStatusLabel"))?.AsLabel(),
+            "SubscriptionStatusLabel");
 
     private IReadOnlyList<(string Name, string MemberStatus)> ReadResultRows()
     {

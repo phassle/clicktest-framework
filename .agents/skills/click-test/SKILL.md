@@ -2,7 +2,7 @@
 name: click-test
 description: "Write and run the Click test for a Scenario, against the real running app: explore it first, find or add AutomationIds, follow the page object pattern. Use after a ticket's unit tests are green and its Covers: line names a Scenario, or whenever a Click test needs writing or running."
 metadata:
-  version: 0.1.0
+  version: 0.2.0
 ---
 
 # Click test
@@ -31,6 +31,8 @@ If the control the Scenario needs has no id yet, add one to the app's own source
 ## 3. Write or extend the page object
 
 One class per window (`FrontDeskWindow` for `FrontDeskForm`). It is the only place that holds that window's `AutomationId` values and calls FlaUI; it offers what a user can do and see, in the user's terms (`SearchFor("Anna")`, not `FindFirstDescendant(...)`). Every method that returns or waits for a result goes through `ClickTestWait` (`tests/FrontDesk.ClickTests/Shared/ClickTestWait.cs`) — never add a wait anywhere else. Act through UI Automation patterns first (`AsButton().Invoke()`, `AsTextBox().Text = ...`); fall back to simulated mouse or keyboard input only when no pattern exists or the Scenario is specifically about the input itself.
+
+**Selecting a row in a grid by content** (ticket #49, confirmed live): a row has no `AutomationId` of its own, so find it by its content (`row.Cells[0].Value == name`, the same way `HasResult` already reads a row), then act on that row's own `AutomationElement` through `.Patterns.Invoke.PatternOrDefault?.Invoke()` — not `.Click()`/`.DoubleClick()`, which simulate a real mouse click at screen coordinates and inherit the same foreground-window fragility ADR 0009 found for `SetForegroundWindow`. The Invoke pattern reaches the cell directly, works whether or not the app's window is on top, and (confirmed against the real Target) both selects the row and moves `DataGridView.CurrentCell` to it — see `FrontDeskWindow.SelectMember` for the worked example.
 
 ## 4. Write the test
 
