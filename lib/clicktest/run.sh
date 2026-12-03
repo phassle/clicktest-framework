@@ -137,6 +137,29 @@ schtasks_create_command() {
     "$task_name" "$script_path"
 }
 
+# render_template_text CONTENT TOKEN=VALUE [TOKEN=VALUE ...]
+# The substitution render_template does, given CONTENT directly instead of
+# a file to read first -- the part render_template and explore.sh's
+# render_explore_script (which needs to combine two files' content before
+# substituting) both need. Prints the rendered text and returns success, or
+# returns failure (printing nothing) when a {{...}} placeholder is left
+# unresolved; the caller names the file in its own error message, since this
+# function never read one.
+render_template_text() {
+  local content="$1"
+  shift
+  local pair token value
+  for pair in "$@"; do
+    token="${pair%%=*}"
+    value="${pair#*=}"
+    content="${content//\{\{$token\}\}/$value}"
+  done
+  if [[ "$content" == *'{{'*'}}'* ]]; then
+    return 1
+  fi
+  printf '%s' "$content"
+}
+
 # render_template FILE TOKEN=VALUE [TOKEN=VALUE ...]
 # Reads FILE and replaces every {{TOKEN}} with its VALUE. Fails loudly if a
 # placeholder is left unresolved, rather than sending a half-filled template
@@ -146,17 +169,10 @@ render_template() {
   shift
   local content
   content="$(cat "$file")"
-  local pair token value
-  for pair in "$@"; do
-    token="${pair%%=*}"
-    value="${pair#*=}"
-    content="${content//\{\{$token\}\}/$value}"
-  done
-  if [[ "$content" == *'{{'*'}}'* ]]; then
+  if ! render_template_text "$content" "$@"; then
     echo "render_template: an unresolved {{...}} placeholder remains in $file" >&2
     return 1
   fi
-  printf '%s' "$content"
 }
 
 # build_timed_out BUILD_STATUS BUILD_OUTPUT

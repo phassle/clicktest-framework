@@ -31,10 +31,7 @@ Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 
 $exploreAppPid = [int](Get-Content -LiteralPath '{{PID_FILE}}')
-$exploreCondition = New-Object System.Windows.Automation.PropertyCondition(
-  [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $exploreAppPid)
-$exploreWindow = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst(
-  [System.Windows.Automation.TreeScope]::Children, $exploreCondition)
+$exploreWindow = Find-ExploreWindow $exploreAppPid
 if ($exploreWindow -eq $null) {
   throw "No window found for process id $exploreAppPid. Has the app been started with explore-app.sh start?"
 }

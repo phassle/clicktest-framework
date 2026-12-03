@@ -183,6 +183,40 @@ status=$?
 assert_eq "0" "$status" "cmd_explore_act succeeds for a recorded session"
 assert_contains "$out" "OK" "cmd_explore_act prints the action's result"
 
+# --- render_explore_script (review of Spec 40: the four explore_*.ps1
+# bodies used to each embed their own copy of the "find the window by
+# ProcessIdProperty" block; they now share Find-ExploreWindow from
+# explore_window.ps1, concatenated ahead of each body at render time) ------
+
+rendered="$(render_explore_script "$CLICKTEST_LIB_DIR/explore_act.ps1" \
+  "PID_FILE=C:/pid.txt" "AUTOMATION_ID=SearchButton" "ACTION=click" "TEXT_VALUE_B64=" "RESULT_PATH=C:/result.txt")"
+assert_contains "$rendered" "function Find-ExploreWindow" \
+  "render_explore_script concatenates explore_window.ps1's Find-ExploreWindow ahead of the body"
+assert_contains "$rendered" "Find-ExploreWindow \$exploreAppPid" \
+  "render_explore_script's rendered body calls Find-ExploreWindow instead of its own duplicate block"
+
+tests_run=$((tests_run + 1))
+if render_explore_script "$CLICKTEST_LIB_DIR/explore_act.ps1" "PID_FILE=C:/pid.txt" >/dev/null 2>&1; then
+  echo "FAIL: render_explore_script should fail when a placeholder is left unresolved"
+  failures=$((failures + 1))
+else
+  echo "PASS: render_explore_script fails loudly on an unresolved placeholder, instead of sending it to the Target"
+fi
+
+# Regression guard: explore_act.ps1, explore_tree.ps1, explore_screenshot.ps1
+# and explore_launch.ps1 each used to build their own
+# ProcessIdProperty/FindFirst condition; only explore_window.ps1 (the one
+# shared copy) should do that now.
+for explore_file in explore_act.ps1 explore_tree.ps1 explore_screenshot.ps1 explore_launch.ps1; do
+  tests_run=$((tests_run + 1))
+  if grep -q "ProcessIdProperty" "$CLICKTEST_LIB_DIR/$explore_file"; then
+    echo "FAIL: $explore_file still builds its own ProcessIdProperty condition instead of calling Find-ExploreWindow"
+    failures=$((failures + 1))
+  else
+    echo "PASS: $explore_file has no ProcessIdProperty condition of its own (it calls Find-ExploreWindow)"
+  fi
+done
+
 if [[ "$failures" -eq 0 ]]; then
   echo "All $tests_run assertions passed."
 else
