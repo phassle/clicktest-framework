@@ -33,6 +33,7 @@ INSERT INTO subscriptions (id, tenant_id, member_id, status, start_date, end_dat
 INSERT INTO freezes (id, subscription_id, start_date, end_date) VALUES
   (1, 2, '2026-01-10', '2026-01-20');
 
--- No access_events yet: check-in (AC3, ticket #52) is not built by this
--- ticket, so the table is created (the three features' tables are all
--- created up front) but left empty.
+-- No access_events seeded: check-in (AC3, ticket #52) writes this table at
+-- runtime (every granted and denied check-in is recorded there), so the
+-- fixture itself starts with none -- a Click test's own copy always begins
+-- with no member already checked in today.
