@@ -309,7 +309,9 @@ cmd_explore_app_start() {
       exit 3
     fi
     local build_script
-    build_script="$(render_template "$CLICKTEST_LIB_DIR/run_build.ps1" "REMOTE_DIR=$remote_dir" "SLN_NAME=$EXPLORE_SLN_NAME")"
+    build_script="$(render_template "$CLICKTEST_LIB_DIR/run_build.ps1" "REMOTE_DIR=$remote_dir" "SLN_NAME=$EXPLORE_SLN_NAME" \
+      "BUILD_TIMEOUT_SECONDS=$RUN_DEFAULT_TIMEOUT_SECONDS" "BUILD_TIMEOUT_EXIT_CODE=$RUN_BUILD_TIMEOUT_EXIT_CODE" \
+      "BUILD_TIMEOUT_MARKER=$RUN_BUILD_TIMEOUT_MARKER")"
     local build_output
     if ! build_output="$(ssh_exec_script "$target" "$build_script" 2>&1)"; then
       echo "Build failed on the Target:" >&2

@@ -105,6 +105,31 @@ assert_eq "0" "$status" "cmd_explore_app_start succeeds in ssh:// mode with ever
 assert_eq "1" "$(wc -l < "$archive_calls_file" | tr -d ' ')" "cmd_explore_app_start's ssh:// mode sends the working tree with ssh_send_archive"
 rm -rf "$tmp_repo/.clicktest-explore"
 
+# --- cmd_explore_app_start: ssh:// mode's build script has every
+# placeholder filled (found live while proving the explore scripts work
+# against the real Target: run_build.ps1 gained BUILD_TIMEOUT_SECONDS/
+# BUILD_TIMEOUT_EXIT_CODE/BUILD_TIMEOUT_MARKER placeholders in ticket #50,
+# and this call was never updated to fill them in, so render_template
+# failed and the build step silently sent an empty, un-rendered script to
+# the Target instead of ever actually building -- a launch failure further
+# down then surfaced as the misleading "exit 3", with the real cause only
+# in render_template's own stderr message, several steps earlier.) --------
+
+build_script_file="$(mktemp)"
+ssh_exec_script() { echo "$2" > "$build_script_file"; return 0; }
+out="$( (cmd_explore_app_start "ssh://agent@host" "fixtures/front-desk/front-desk.db" "" "$tmp_repo") 2>&1 )"
+status=$?
+assert_eq "0" "$status" "cmd_explore_app_start still succeeds in ssh:// mode"
+tests_run=$((tests_run + 1))
+if grep -q '{{' "$build_script_file"; then
+  echo "FAIL: cmd_explore_app_start's ssh:// mode build script (run_build.ps1) still has an unresolved {{...}} placeholder"
+  failures=$((failures + 1))
+else
+  echo "PASS: cmd_explore_app_start's ssh:// mode build script (run_build.ps1) has every placeholder filled"
+fi
+ssh_exec_script() { return 0; }
+rm -rf "$tmp_repo/.clicktest-explore"
+
 # --- cmd_explore_app_start: a build failure is exit 2 ----------------------
 
 run_local_build() { return 1; }
