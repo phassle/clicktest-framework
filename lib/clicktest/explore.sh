@@ -100,6 +100,27 @@ validate_explore_action() {
   [[ "$1" == "click" || "$1" == "type" || "$1" == "read" ]]
 }
 
+# render_explore_script TEMPLATE_FILE TOKEN=VALUE [TOKEN=VALUE ...]
+# Like render_template, but concatenates explore_window.ps1
+# (Find-ExploreWindow, shared by every explore body that needs to find the
+# app's window by its process id) ahead of TEMPLATE_FILE first -- the same
+# pattern restore.sh already uses for restore_judge.ps1/restore_probe.ps1
+# (see common.sh's own note on how .ps1 files are sent to the Target: each
+# stays its own file in this checkout and is combined only as text sent
+# over SSH, never installed on the Target as separate files PowerShell
+# could dot-source). Every explore_*.ps1 body is rendered through this, not
+# render_template, since every one of them calls Find-ExploreWindow.
+render_explore_script() {
+  local template_file="$1"
+  shift
+  local combined
+  combined="$(cat "$CLICKTEST_LIB_DIR/explore_window.ps1" "$template_file")"
+  if ! render_template_text "$combined" "$@"; then
+    echo "render_explore_script: an unresolved {{...}} placeholder remains in $template_file" >&2
+    return 1
+  fi
+}
+
 # base64_encode_text TEXT
 # Encodes TEXT for safe embedding in a rendered PowerShell template
 # ({{TEXT_VALUE_B64}} in explore_act.ps1): render_template is a plain string
@@ -288,7 +309,9 @@ cmd_explore_app_start() {
       exit 3
     fi
     local build_script
-    build_script="$(render_template "$CLICKTEST_LIB_DIR/run_build.ps1" "REMOTE_DIR=$remote_dir" "SLN_NAME=$EXPLORE_SLN_NAME")"
+    build_script="$(render_template "$CLICKTEST_LIB_DIR/run_build.ps1" "REMOTE_DIR=$remote_dir" "SLN_NAME=$EXPLORE_SLN_NAME" \
+      "BUILD_TIMEOUT_SECONDS=$RUN_DEFAULT_TIMEOUT_SECONDS" "BUILD_TIMEOUT_EXIT_CODE=$RUN_BUILD_TIMEOUT_EXIT_CODE" \
+      "BUILD_TIMEOUT_MARKER=$RUN_BUILD_TIMEOUT_MARKER")"
     local build_output
     if ! build_output="$(ssh_exec_script "$target" "$build_script" 2>&1)"; then
       echo "Build failed on the Target:" >&2
@@ -305,7 +328,7 @@ cmd_explore_app_start() {
 
   local pid_file="$remote_dir/app.pid"
   local launch_script
-  launch_script="$(render_template "$CLICKTEST_LIB_DIR/explore_launch.ps1" \
+  launch_script="$(render_explore_script "$CLICKTEST_LIB_DIR/explore_launch.ps1" \
     "REMOTE_DIR=$remote_dir" "EXE_PATH=$remote_dir/$EXPLORE_EXE_RELATIVE_PATH" \
     "APP_ARGS=$app_args" "PID_FILE=$pid_file")"
 
@@ -364,7 +387,7 @@ cmd_explore_screenshot() {
 
   local remote_output="$EXPLORE_STATE_REMOTE_DIR/screenshot.png"
   local script
-  script="$(render_template "$CLICKTEST_LIB_DIR/explore_screenshot.ps1" \
+  script="$(render_explore_script "$CLICKTEST_LIB_DIR/explore_screenshot.ps1" \
     "PID_FILE=$EXPLORE_STATE_REMOTE_DIR/app.pid" "OUTPUT_PATH=$remote_output")"
 
   if ! run_in_desktop_session "$EXPLORE_STATE_TARGET" "$script" "$EXPLORE_STATE_REMOTE_DIR"; then
@@ -398,7 +421,7 @@ cmd_explore_tree() {
 
   local remote_output="$EXPLORE_STATE_REMOTE_DIR/tree.txt"
   local script
-  script="$(render_template "$CLICKTEST_LIB_DIR/explore_tree.ps1" \
+  script="$(render_explore_script "$CLICKTEST_LIB_DIR/explore_tree.ps1" \
     "PID_FILE=$EXPLORE_STATE_REMOTE_DIR/app.pid" "OUTPUT_PATH=$remote_output")"
 
   if ! run_in_desktop_session "$EXPLORE_STATE_TARGET" "$script" "$EXPLORE_STATE_REMOTE_DIR"; then
@@ -446,7 +469,7 @@ cmd_explore_act() {
   local text_b64
   text_b64="$(base64_encode_text "${text_flag:-}")"
   local script
-  script="$(render_template "$CLICKTEST_LIB_DIR/explore_act.ps1" \
+  script="$(render_explore_script "$CLICKTEST_LIB_DIR/explore_act.ps1" \
     "PID_FILE=$EXPLORE_STATE_REMOTE_DIR/app.pid" "AUTOMATION_ID=$automation_id" \
     "ACTION=$action" "TEXT_VALUE_B64=$text_b64" "RESULT_PATH=$remote_result")"
 

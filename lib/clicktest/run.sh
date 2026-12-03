@@ -137,6 +137,29 @@ schtasks_create_command() {
     "$task_name" "$script_path"
 }
 
+# render_template_text CONTENT TOKEN=VALUE [TOKEN=VALUE ...]
+# The substitution render_template does, given CONTENT directly instead of
+# a file to read first -- the part render_template and explore.sh's
+# render_explore_script (which needs to combine two files' content before
+# substituting) both need. Prints the rendered text and returns success, or
+# returns failure (printing nothing) when a {{...}} placeholder is left
+# unresolved; the caller names the file in its own error message, since this
+# function never read one.
+render_template_text() {
+  local content="$1"
+  shift
+  local pair token value
+  for pair in "$@"; do
+    token="${pair%%=*}"
+    value="${pair#*=}"
+    content="${content//\{\{$token\}\}/$value}"
+  done
+  if [[ "$content" == *'{{'*'}}'* ]]; then
+    return 1
+  fi
+  printf '%s' "$content"
+}
+
 # render_template FILE TOKEN=VALUE [TOKEN=VALUE ...]
 # Reads FILE and replaces every {{TOKEN}} with its VALUE. Fails loudly if a
 # placeholder is left unresolved, rather than sending a half-filled template
@@ -146,17 +169,10 @@ render_template() {
   shift
   local content
   content="$(cat "$file")"
-  local pair token value
-  for pair in "$@"; do
-    token="${pair%%=*}"
-    value="${pair#*=}"
-    content="${content//\{\{$token\}\}/$value}"
-  done
-  if [[ "$content" == *'{{'*'}}'* ]]; then
+  if ! render_template_text "$content" "$@"; then
     echo "render_template: an unresolved {{...}} placeholder remains in $file" >&2
     return 1
   fi
-  printf '%s' "$content"
 }
 
 # build_timed_out BUILD_STATUS BUILD_OUTPUT
@@ -206,6 +222,36 @@ cleanup_run_remote_side() {
   if [[ -n "$remote_dir" ]]; then
     ssh_exec "$target" "Remove-Item -Recurse -Force '$remote_dir' -ErrorAction SilentlyContinue" >/dev/null 2>&1 || true
   fi
+}
+
+# finish_run EXIT_CODE EVIDENCE_DIR RUN_ID [WRITE_EXIT_CODE_FILE]
+# The common last step of every ssh:// and local mode exit path once
+# EVIDENCE_DIR exists (exit 5's precondition failures -- a malformed
+# address, a dirty tree, an unpushed commit -- exit before EVIDENCE_DIR is
+# created, so they call this at all, and print no Evidence line, which is
+# unchanged by this helper existing). Writes EXIT_CODE into
+# EVIDENCE_DIR/exit-code, so a later reader of just that folder knows how
+# the run ended without re-parsing stdout/stderr, then prints the
+# "Evidence: evidence/<run-id>" line every caller is told to watch for, then
+# exits. Each call site still prints its own message (if any) to stderr (or
+# tees it into evidence/<run-id>/not-ready.txt) beforehand; this only ends
+# the run.
+#
+# WRITE_EXIT_CODE_FILE defaults to "true". Three exit-3 paths pass "false":
+# sending the commit to the Target failing, the Readiness probe itself
+# failing, and the Target reporting not-ready. None of them wrote
+# evidence/exit-code before this helper existed either -- carried over
+# as-is rather than quietly starting to, since this ticket's only job is to
+# deduplicate the existing block, not change what it does. The timeout path
+# also passes "false": _run_handle_timeout already wrote the file itself,
+# before this is called.
+finish_run() {
+  local code="$1" evidence_dir="$2" run_id="$3" write_exit_code_file="${4:-true}"
+  if [[ "$write_exit_code_file" == "true" ]]; then
+    echo "exit-code: $code" > "$evidence_dir/exit-code"
+  fi
+  echo "Evidence: evidence/$run_id"
+  exit "$code"
 }
 
 # cmd_run TARGET_FLAG TIMEOUT_FLAG WAIT_FLAG [REPO_DIR]
@@ -338,8 +384,7 @@ _run_ssh_mode() {
   # See docs/adr/0003-run-over-ssh.md.
   if ! (git -C "$repo_dir" archive --format=tar "$commit" | ssh_send_archive "$target" "$remote_dir"); then
     echo "Could not send commit $commit_short to the Target at '$target'." | tee "$evidence_dir/not-ready.txt" >&2
-    echo "Evidence: evidence/$run_id"
-    exit 3
+    finish_run 3 "$evidence_dir" "$run_id" false
   fi
 
   # --- Build. No Desktop session is needed for this, so it runs as a plain
@@ -355,15 +400,11 @@ _run_ssh_mode() {
   build_output="$(ssh_exec_script "$target" "$build_script")" || build_status=$?
   printf '%s\n' "$build_output" > "$evidence_dir/build-output.log"
   if build_timed_out "$build_status" "$build_output"; then
-    echo "exit-code: 4" > "$evidence_dir/exit-code"
     echo "The build did not finish within ${timeout_seconds}s and was killed. See evidence/$run_id/build-output.log." >&2
-    echo "Evidence: evidence/$run_id"
-    exit 4
+    finish_run 4 "$evidence_dir" "$run_id"
   elif [[ "$build_status" -ne 0 ]]; then
-    echo "exit-code: 2" > "$evidence_dir/exit-code"
     echo "Build failed on the Target (exit $build_status). See evidence/$run_id/build-output.log." >&2
-    echo "Evidence: evidence/$run_id"
-    exit 2
+    finish_run 2 "$evidence_dir" "$run_id"
   fi
 
   # --- Lock (ticket #50): acquired just before the test step, held only for
@@ -372,13 +413,9 @@ _run_ssh_mode() {
   local lock_status=0
   acquire_lock "$target" "$run_id" "$caller" "$timeout_seconds" "$wait_seconds" || lock_status=$?
   if [[ "$lock_status" -eq 6 ]]; then
-    echo "exit-code: 6" > "$evidence_dir/exit-code"
-    echo "Evidence: evidence/$run_id"
-    exit 6
+    finish_run 6 "$evidence_dir" "$run_id"
   elif [[ "$lock_status" -ne 0 ]]; then
-    echo "exit-code: 3" > "$evidence_dir/exit-code"
-    echo "Evidence: evidence/$run_id"
-    exit 3
+    finish_run 3 "$evidence_dir" "$run_id"
   fi
 
   # --- Readiness check, now that the lock is held (Spec acceptance
@@ -395,8 +432,7 @@ _run_ssh_mode() {
     {
       echo "Could not reach the Target at '$target' (probe exit $probe_status)."
     } | tee "$evidence_dir/not-ready.txt" >&2
-    echo "Evidence: evidence/$run_id"
-    exit 3
+    finish_run 3 "$evidence_dir" "$run_id" false
   fi
   if [[ "$READINESS_READY" != "true" ]]; then
     {
@@ -410,8 +446,7 @@ _run_ssh_mode() {
     if [[ "$reason_text" == *isconnected* ]]; then
       echo "Restore the Desktop session with: clicktest restore --target $target" | tee -a "$evidence_dir/not-ready.txt" >&2
     fi
-    echo "Evidence: evidence/$run_id"
-    exit 3
+    finish_run 3 "$evidence_dir" "$run_id" false
   fi
 
   # --- Test. Only this step needs the Desktop session, so only this step
@@ -457,8 +492,7 @@ _run_ssh_mode() {
     # EXIT trap calls release_lock again at process exit regardless -- a
     # harmless no-op repeat once this run no longer owns the lock.
     release_lock "$target" "$run_id" >/dev/null 2>&1 || true
-    echo "Evidence: evidence/$run_id"
-    exit 4
+    finish_run 4 "$evidence_dir" "$run_id" false
   fi
 
   # --- Completed within the timeout: release the lock immediately (the test
@@ -475,14 +509,10 @@ _run_ssh_mode() {
   _run_collect_evidence "$target" "$evidence_subdir" "$trx_dir" "$output_log" "$evidence_dir"
 
   if [[ "$test_exit" == "0" ]]; then
-    echo "exit-code: 0" > "$evidence_dir/exit-code"
-    echo "Evidence: evidence/$run_id"
-    exit 0
+    finish_run 0 "$evidence_dir" "$run_id"
   else
-    echo "exit-code: 1" > "$evidence_dir/exit-code"
     echo "A Click test failed (wrapper exit $test_exit). See evidence/$run_id." >&2
-    echo "Evidence: evidence/$run_id"
-    exit 1
+    finish_run 1 "$evidence_dir" "$run_id"
   fi
 }
 
@@ -602,10 +632,8 @@ _run_local_mode() {
   build_output="$(run_local_build "$repo_dir" "$RUN_SLN_NAME")" || build_status=$?
   printf '%s\n' "$build_output" > "$evidence_dir/build-output.log"
   if [[ "$build_status" -ne 0 ]]; then
-    echo "exit-code: 2" > "$evidence_dir/exit-code"
     echo "Build failed (exit $build_status). See evidence/$run_id/build-output.log." >&2
-    echo "Evidence: evidence/$run_id"
-    exit 2
+    finish_run 2 "$evidence_dir" "$run_id"
   fi
 
   local output_log="$evidence_dir/output.log"
@@ -614,21 +642,15 @@ _run_local_mode() {
   test_status=$?
 
   if [[ "$test_status" -eq 124 ]]; then
-    echo "exit-code: 4" > "$evidence_dir/exit-code"
     echo "Timed out after ${timeout_seconds}s waiting for the Click test." >&2
-    echo "Evidence: evidence/$run_id"
-    exit 4
+    finish_run 4 "$evidence_dir" "$run_id"
   fi
 
   if [[ "$test_status" -eq 0 ]]; then
-    echo "exit-code: 0" > "$evidence_dir/exit-code"
-    echo "Evidence: evidence/$run_id"
-    exit 0
+    finish_run 0 "$evidence_dir" "$run_id"
   else
-    echo "exit-code: 1" > "$evidence_dir/exit-code"
     echo "A Click test failed (exit $test_status). See evidence/$run_id." >&2
-    echo "Evidence: evidence/$run_id"
-    exit 1
+    finish_run 1 "$evidence_dir" "$run_id"
   fi
 }
 

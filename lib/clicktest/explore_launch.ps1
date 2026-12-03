@@ -20,10 +20,7 @@ Add-Type -AssemblyName UIAutomationTypes
 $exploreDeadline = (Get-Date).AddSeconds(30)
 $exploreWindow = $null
 while ((Get-Date) -lt $exploreDeadline) {
-  $exploreCondition = New-Object System.Windows.Automation.PropertyCondition(
-    [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $exploreProcess.Id)
-  $exploreWindow = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst(
-    [System.Windows.Automation.TreeScope]::Children, $exploreCondition)
+  $exploreWindow = Find-ExploreWindow $exploreProcess.Id
   if ($exploreWindow -ne $null) { break }
   Start-Sleep -Milliseconds 300
 }
