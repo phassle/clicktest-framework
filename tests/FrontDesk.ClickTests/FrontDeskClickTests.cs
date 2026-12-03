@@ -27,6 +27,17 @@ public class FrontDeskClickTests : ClickTestBase
         MainWindow.WaitForResult("Anna Lindqvist", "Active");
     }
 
+    // DEMO (throwaway, do not merge): a second test claiming AS-1, for
+    // ticket 47's live Duplicate demonstration. Two tests for one Scenario
+    // must fail the check (ticket 29).
+    [Test]
+    [CancelAfter(120_000)]
+    public void AS_1_Search_for_a_member_again()
+    {
+        MainWindow.SearchFor("lind");
+        MainWindow.WaitForResult("Anna Lindqvist", "Active");
+    }
+
     [Test]
     [CancelAfter(120_000)]
     public void AS_4_An_empty_search_asks_for_a_name()
