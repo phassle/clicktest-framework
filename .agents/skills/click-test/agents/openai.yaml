@@ -1,0 +1,5 @@
+interface:
+  display_name: "Click Test"
+  short_description: "Write and run the Click test for a Scenario, against the real running app."
+policy:
+  allow_implicit_invocation: true
