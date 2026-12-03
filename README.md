@@ -210,8 +210,8 @@ A `click-test` skill holds these scripts and the rules above. No MCP server is b
 The app under test is a **front desk app** for check-in, built as WinForms on .NET 8 so it feels like the legacy apps teams maintain. It gets three features, in this order:
 
 1. Search for a member by name. **Built** ([#46](https://github.com/phassle/App-QA-POC/issues/46)).
-2. See the member's subscription status.
-3. Check the member in.
+2. See the member's subscription status. **Built** ([#49](https://github.com/phassle/App-QA-POC/issues/49)).
+3. Check the member in. **Built** ([#52](https://github.com/phassle/App-QA-POC/issues/52)).
 
 It reads a checked-in fixture database directly (plain SQL, no ORM; see `fixtures/front-desk/NOTE.md` and [ADR 0005](docs/adr/0005-front-desk-data-source-and-ui-framework.md) for why that fixture is a mock, not beefcake's own seed), and takes `--database <path>` and `--today <YYYY-MM-DD>` so a Click test sees the same data every run.
 
@@ -234,7 +234,7 @@ Last updated 3 December 2026.
 | Subscription status, built by an agent alone | [#49](https://github.com/phassle/App-QA-POC/issues/49) | Not started |
 | Several agents on one Target: the queue | [#50](https://github.com/phassle/App-QA-POC/issues/50) | Done. Lock, wait/stale-takeover, per-run-folder cleanup and `restore`'s refusal built; two simultaneous runs (one building while the other tests) demonstrated live, see [ADR 0007](docs/adr/0007-queue-lock-and-isolation.md) |
 | `spec-to-scenarios` fits a desktop Spec | [#51](https://github.com/phassle/App-QA-POC/issues/51) | Done |
-| Check in a member, and the demo steps | [#52](https://github.com/phassle/App-QA-POC/issues/52) | Not started |
+| Check in a member, and the demo steps | [#52](https://github.com/phassle/App-QA-POC/issues/52) | Done. Four Click tests (AS-3, AS-10, AS-11, AS-12), green on the real Target; a second deliberate-bug branch and pull request kept open as the counter-example; see [ADR 0011](docs/adr/0011-check-in-and-demo-wrap-up.md) and `docs/demo-steps.md` |
 | Adoption guide and known limitations | [#53](https://github.com/phassle/App-QA-POC/issues/53) | Not started |
 
 The order the tickets depend on each other:

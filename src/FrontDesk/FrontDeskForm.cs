@@ -4,10 +4,13 @@ namespace FrontDesk;
 
 /// <summary>
 /// The front desk app's main window (Spec 40; replaces the trivial app's
-/// MainForm). Search (AC1, ticket 46) and subscription status (AC2,
-/// ticket 49) are built; check-in (AC3, #52) is not, <see cref="Clock"/> is
-/// exposed so that ticket does not need to replumb the constructor to get
-/// it. AutomationId values follow ticket 31's convention
+/// MainForm). Search (AC1, ticket 46), subscription status (AC2, ticket 49)
+/// and check-in (AC3, ticket 52) are all built here; the form stays thin
+/// (Spec 40, "Testing Decisions": "The forms stay thin so that this seam
+/// covers the logic") -- every decision and every database read/write goes
+/// through <see cref="MemberRepository"/>, <see cref="SubscriptionStatusResolver"/>
+/// and <see cref="CheckInService"/>, all built with TDD
+/// (tests/FrontDesk.Core.Tests). AutomationId values follow ticket 31's convention
 /// (&lt;Purpose&gt;&lt;ControlType&gt;, PascalCase, unique within the
 /// window); in WinForms the AutomationId is the control's Name. The results
 /// grid is a DataGridView rather than a ListView: FlaUI's UIA3 library
@@ -20,8 +23,9 @@ namespace FrontDesk;
 public sealed class FrontDeskForm : Form
 {
     private readonly MemberRepository _repository;
+    private readonly CheckInService _checkInService;
 
-    /// <summary>Exposed for a later ticket's check-in logic (Spec 40: "all date logic goes through one clock").</summary>
+    /// <summary>Exposed for Spec 40: "all date logic goes through one clock".</summary>
     public IClock Clock { get; }
 
     /// <summary>The members currently shown in <see cref="ResultsDataGridView"/>, in row order (AC2: looks up the selected row's member by position, since a row carries no id of its own -- ticket 31's "rows are found by content, not by id").</summary>
@@ -32,15 +36,19 @@ public sealed class FrontDeskForm : Form
     public DataGridView ResultsDataGridView { get; }
     public Label StatusLabel { get; }
     public Label SubscriptionStatusLabel { get; }
+    public Label LastCheckInLabel { get; }
+    public Button CheckInButton { get; }
+    public Label CheckInStatusLabel { get; }
 
     public FrontDeskForm(MemberRepository repository, IClock clock)
     {
         _repository = repository;
         Clock = clock;
+        _checkInService = new CheckInService(repository, clock);
 
         Name = "FrontDeskForm";
         Text = "Front Desk";
-        ClientSize = new Size(560, 420);
+        ClientSize = new Size(560, 480);
 
         var searchCaptionLabel = new Label
         {
@@ -125,6 +133,39 @@ public sealed class FrontDeskForm : Form
             AutoSize = true,
         };
 
+        var lastCheckInCaptionLabel = new Label
+        {
+            Text = "Last check-in:",
+            Location = new Point(20, 380),
+            AutoSize = true,
+            Tag = "caption", // exempt from the AutomationId rule: a fixed caption, not data a user reads.
+        };
+
+        LastCheckInLabel = new Label
+        {
+            Name = "LastCheckInLabel",
+            Text = string.Empty,
+            Location = new Point(170, 380),
+            AutoSize = true,
+        };
+
+        CheckInButton = new Button
+        {
+            Name = "CheckInButton",
+            Text = "Check in",
+            Location = new Point(20, 415),
+            AutoSize = true,
+        };
+        CheckInButton.Click += (_, _) => PerformCheckIn();
+
+        CheckInStatusLabel = new Label
+        {
+            Name = "CheckInStatusLabel",
+            Text = string.Empty,
+            Location = new Point(170, 420),
+            AutoSize = true,
+        };
+
         Controls.Add(searchCaptionLabel);
         Controls.Add(SearchTextBox);
         Controls.Add(SearchButton);
@@ -132,6 +173,10 @@ public sealed class FrontDeskForm : Form
         Controls.Add(StatusLabel);
         Controls.Add(subscriptionStatusCaptionLabel);
         Controls.Add(SubscriptionStatusLabel);
+        Controls.Add(lastCheckInCaptionLabel);
+        Controls.Add(LastCheckInLabel);
+        Controls.Add(CheckInButton);
+        Controls.Add(CheckInStatusLabel);
     }
 
     /// <summary>
@@ -173,27 +218,70 @@ public sealed class FrontDeskForm : Form
         ResultsDataGridView.CurrentCell = null;
     }
 
+    /// <summary>The member the results grid currently has selected, or null when nothing is (AC2/AC3: looked up by row position, ticket 31: "rows are found by content, not by id").</summary>
+    private Member? SelectedMember
+    {
+        get
+        {
+            var selectedRowIndex = ResultsDataGridView.CurrentRow?.Index ?? -1;
+            return selectedRowIndex < 0 || selectedRowIndex >= _lastResults.Count
+                ? null
+                : _lastResults[selectedRowIndex];
+        }
+    }
+
     /// <summary>
     /// AC2: "For the selected member the app shows exactly one subscription
     /// status." Runs whenever the grid's selection changes -- including to
-    /// nothing, which clears the label (ticket 31: rows are found by
-    /// content, so the selected member comes from <see cref="_lastResults"/>
-    /// by row position, not from any id the grid itself carries).
+    /// nothing, which clears every per-member label. Also shows the
+    /// selected member's last granted check-in day (AC3's Scenario: "the
+    /// last check-in for ... shows ...") and clears any check-in result
+    /// message left over from a previous selection.
     /// </summary>
     private void ShowSubscriptionStatusForSelection()
     {
-        var selectedRowIndex = ResultsDataGridView.CurrentRow?.Index ?? -1;
-        if (selectedRowIndex < 0 || selectedRowIndex >= _lastResults.Count)
+        CheckInStatusLabel.Text = string.Empty;
+
+        var member = SelectedMember;
+        if (member is null)
         {
             SubscriptionStatusLabel.Text = string.Empty;
+            LastCheckInLabel.Text = string.Empty;
             return;
         }
 
-        var member = _lastResults[selectedRowIndex];
         var subscriptions = _repository.GetSubscriptionsForMember(member.Id);
         var freezes = _repository.GetFreezesForSubscriptions(subscriptions.Select(s => s.Id).ToArray());
         var status = SubscriptionStatusResolver.Resolve(subscriptions, freezes, Clock.Today);
 
         SubscriptionStatusLabel.Text = status.DisplayText;
+        ShowLastCheckIn(member);
+    }
+
+    /// <summary>
+    /// AC3: "the staff member checks the member in". Denied and
+    /// already-checked-in-today both leave the selection as it is; a
+    /// granted check-in also refreshes <see cref="LastCheckInLabel"/> to
+    /// today, since <see cref="CheckInService.CheckIn"/> just recorded it.
+    /// Does nothing when no member is selected.
+    /// </summary>
+    private void PerformCheckIn()
+    {
+        var member = SelectedMember;
+        if (member is null)
+        {
+            return;
+        }
+
+        var outcome = _checkInService.CheckIn(member);
+
+        CheckInStatusLabel.Text = outcome.DisplayText;
+        ShowLastCheckIn(member);
+    }
+
+    private void ShowLastCheckIn(Member member)
+    {
+        var lastCheckIn = _repository.GetLastGrantedCheckInDay(member.Id);
+        LastCheckInLabel.Text = lastCheckIn is { } day ? day.ToString("yyyy-MM-dd") : string.Empty;
     }
 }

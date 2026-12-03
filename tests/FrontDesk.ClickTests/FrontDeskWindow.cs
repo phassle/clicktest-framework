@@ -111,6 +111,43 @@ public sealed class FrontDeskWindow
             () => _window.FindFirstDescendant(cf => cf.ByAutomationId("SubscriptionStatusLabel"))?.AsLabel(),
             "SubscriptionStatusLabel");
 
+    /// <summary>Clicks Check in for the currently selected member, as a staff member would (AC3: "the staff member checks the member in").</summary>
+    public void CheckIn()
+    {
+        var button = ClickTestWait.ForElement(
+            () => _window.FindFirstDescendant(cf => cf.ByAutomationId("CheckInButton"))?.AsButton(),
+            "CheckInButton");
+        button.Invoke();
+    }
+
+    /// <summary>The text the check-in result label currently shows ("Checked in", "Check-in denied: ...", or "Already checked in today").</summary>
+    public string CheckInStatusText => FindCheckInStatusLabel().Text;
+
+    /// <summary>Waits for the check-in result label to show the given text.</summary>
+    public void WaitForCheckInStatus(string expected) =>
+        ClickTestWait.ForCondition(
+            () => FindCheckInStatusLabel().Text == expected,
+            $"CheckInStatusLabel text == \"{expected}\"");
+
+    /// <summary>The date (yyyy-MM-dd) the last check-in label currently shows for the selected member (AC3's Scenario: "the last check-in for ... shows ...").</summary>
+    public string LastCheckInText => FindLastCheckInLabel().Text;
+
+    /// <summary>Waits for the last check-in label to show the given date.</summary>
+    public void WaitForLastCheckIn(string expected) =>
+        ClickTestWait.ForCondition(
+            () => FindLastCheckInLabel().Text == expected,
+            $"LastCheckInLabel text == \"{expected}\"");
+
+    private Label FindCheckInStatusLabel() =>
+        ClickTestWait.ForElement(
+            () => _window.FindFirstDescendant(cf => cf.ByAutomationId("CheckInStatusLabel"))?.AsLabel(),
+            "CheckInStatusLabel");
+
+    private Label FindLastCheckInLabel() =>
+        ClickTestWait.ForElement(
+            () => _window.FindFirstDescendant(cf => cf.ByAutomationId("LastCheckInLabel"))?.AsLabel(),
+            "LastCheckInLabel");
+
     private IReadOnlyList<(string Name, string MemberStatus)> ReadResultRows()
     {
         var grid = ClickTestWait.ForElement(
