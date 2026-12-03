@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using PrComment.Core;
 
 namespace PrComment;
 
@@ -49,16 +50,31 @@ public sealed class GitHubClient(string repo)
     /// against this repo while building ticket 47). Null when the issue has
     /// no parent (the endpoint answers 404), which is not an error here: it
     /// just means this issue is not a sub-issue of a Spec.
+    ///
+    /// Any other failure (bad credentials, rate limit, a network error) is
+    /// NOT "no parent": found in review, this used to treat every non-zero
+    /// exit the same way, so a transient failure silently turned into
+    /// "Could not find a Spec" several frames up. Those now throw
+    /// <see cref="GitHubApiFailureException"/> instead, so the caller can
+    /// surface them instead of swallowing them. See
+    /// <see cref="GitHubApiFailure.IsNotFound"/> for the decision.
     /// </summary>
     public (int Number, string Body)? TryGetParentIssue(int issueNumber)
     {
-        var (output, exitCode) = RunGhAllowFailure("api", $"repos/{repo}/issues/{issueNumber}/parent");
+        var (stdout, stderr, exitCode) = RunProcess("gh", ["api", $"repos/{repo}/issues/{issueNumber}/parent"]);
         if (exitCode != 0)
         {
-            return null;
+            if (GitHubApiFailure.IsNotFound(stdout, stderr))
+            {
+                return null;
+            }
+
+            throw new GitHubApiFailureException(
+                $"gh api repos/{repo}/issues/{issueNumber}/parent failed (exit {exitCode}): " +
+                (string.IsNullOrWhiteSpace(stderr) ? stdout : stderr));
         }
 
-        using var document = JsonDocument.Parse(output);
+        using var document = JsonDocument.Parse(stdout);
         var root = document.RootElement;
         return (root.GetProperty("number").GetInt32(), root.GetProperty("body").GetString() ?? string.Empty);
     }
@@ -126,12 +142,6 @@ public sealed class GitHubClient(string repo)
         return stdout;
     }
 
-    private static (string Output, int ExitCode) RunGhAllowFailure(params string[] arguments)
-    {
-        var (stdout, stderr, exitCode) = RunProcess("gh", arguments);
-        return exitCode == 0 ? (stdout, 0) : (stderr, exitCode);
-    }
-
     private static (string Stdout, string Stderr, int ExitCode) RunProcess(string fileName, string[] arguments)
     {
         var startInfo = new ProcessStartInfo(fileName)
@@ -156,3 +166,11 @@ public sealed class GitHubClient(string repo)
 
 /// <summary>A pull request's body, title, and the issue numbers GitHub resolved as closed by it.</summary>
 public sealed record PullRequest(string Body, string Title, IReadOnlyList<int> ClosingIssueNumbers);
+
+/// <summary>
+/// An unexpected failure from a <c>gh api</c> call that is not a plain
+/// "not found" -- bad credentials, a rate limit, a network error. The
+/// caller must surface this, never treat it as "the resource doesn't
+/// exist".
+/// </summary>
+public sealed class GitHubApiFailureException(string message) : Exception(message);

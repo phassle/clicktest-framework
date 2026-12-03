@@ -20,6 +20,9 @@ namespace PrComment;
 ///   3  Could not find the Spec (no closed/mentioned issue has a parent,
 ///      and none of them carries its own gherkin block) or the Spec has no
 ///      fenced gherkin block.
+///   4  A GitHub API call failed unexpectedly while looking for the Spec --
+///      bad credentials, a rate limit, a network error -- as opposed to a
+///      plain "not found". The Spec may or may not exist; see stderr.
 /// </summary>
 internal static class Program
 {
@@ -49,7 +52,17 @@ internal static class Program
             .OrderBy(n => n)
             .ToList();
 
-        var spec = FindSpec(client, candidateIssueNumbers);
+        (int Number, string Body)? spec;
+        try
+        {
+            spec = FindSpec(client, candidateIssueNumbers);
+        }
+        catch (GitHubApiFailureException ex)
+        {
+            Console.Error.WriteLine($"A GitHub API call failed unexpectedly while looking for the Spec: {ex.Message}");
+            return 4;
+        }
+
         if (spec is null)
         {
             Console.Error.WriteLine(
@@ -100,6 +113,18 @@ internal static class Program
     /// closes a ticket, which is a sub-issue of the Spec); falls back to
     /// treating the candidate itself as the Spec when it carries its own
     /// gherkin block (the PR mentions/closes the Spec issue directly).
+    ///
+    /// A candidate whose parent has no gherkin block is not a resolution --
+    /// it keeps trying the remaining candidates instead of stopping on the
+    /// first parent found (fixes #63, found live on PR #59: a PR body that
+    /// mentions an unrelated issue earlier in sort order than the real
+    /// ticket resolved to that issue's non-Spec parent and failed, before
+    /// ever trying the candidate whose parent was the real Spec).
+    ///
+    /// <see cref="GitHubApiFailureException"/> from
+    /// <see cref="GitHubClient.TryGetParentIssue"/> is deliberately not
+    /// caught here: that is a real failure (auth, rate limit, network), not
+    /// "this candidate doesn't resolve", so it propagates to the caller.
     /// </summary>
     private static (int Number, string Body)? FindSpec(GitHubClient client, IReadOnlyList<int> candidateIssueNumbers)
     {
@@ -117,7 +142,12 @@ internal static class Program
 
             if (parent is not null)
             {
-                return parent;
+                if (GherkinParser.TryExtractGherkinBlock(parent.Value.Body, out _))
+                {
+                    return parent;
+                }
+
+                continue; // This candidate's parent is not itself a Spec; try the next candidate.
             }
 
             try
