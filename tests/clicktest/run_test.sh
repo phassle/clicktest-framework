@@ -218,6 +218,72 @@ assert_contains "$wrapper_rendered" "dotnet test '$RUN_CLICKTESTS_PROJECT'" \
 assert_not_contains "$wrapper_rendered" "dotnet test '$RUN_SLN_NAME'" \
   "run_wrapper.ps1's dotnet test does not target the whole solution"
 
+# --- Ticket #50: the build step's own timeout. Before this ticket, a stuck
+# `dotnet restore`/`dotnet build` on the Target could hang a run forever --
+# unlike the test step, the build step had no timeout of its own (found
+# live while proving the queue; see docs/known-limitations.md and
+# docs/adr/0007-queue-lock-and-isolation.md). run_build.ps1 now kills its own
+# process tree and prints RUN_BUILD_TIMEOUT_MARKER, exiting
+# RUN_BUILD_TIMEOUT_EXIT_CODE, on a timeout; build_timed_out is the pure
+# function _run_ssh_mode uses to recognise that (checked two ways, so a
+# layer between here and the Target that changed one signal without the
+# other still gets caught) and map it to exit 4, the same code the test
+# step's own timeout already uses. ---
+
+tests_run=$((tests_run + 1))
+if [[ "$RUN_BUILD_TIMEOUT_EXIT_CODE" -ne 0 ]]; then
+  echo "PASS: RUN_BUILD_TIMEOUT_EXIT_CODE is not 0 (0 always means success)"
+else
+  echo "FAIL: RUN_BUILD_TIMEOUT_EXIT_CODE is not 0 (0 always means success)"
+  failures=$((failures + 1))
+fi
+
+if build_timed_out "$RUN_BUILD_TIMEOUT_EXIT_CODE" "anything"; then
+  echo "PASS: build_timed_out is true for the sentinel exit code alone"
+else
+  echo "FAIL: build_timed_out is true for the sentinel exit code alone"
+  failures=$((failures + 1))
+fi
+tests_run=$((tests_run + 1))
+
+if build_timed_out "1" "line one
+$RUN_BUILD_TIMEOUT_MARKER
+line two"; then
+  echo "PASS: build_timed_out is true when the output carries the marker, even with a different exit code"
+else
+  echo "FAIL: build_timed_out is true when the output carries the marker, even with a different exit code"
+  failures=$((failures + 1))
+fi
+tests_run=$((tests_run + 1))
+
+if build_timed_out "1" "error MSB1234: something"; then
+  echo "FAIL: build_timed_out is false for an ordinary build failure"
+  failures=$((failures + 1))
+else
+  echo "PASS: build_timed_out is false for an ordinary build failure"
+fi
+tests_run=$((tests_run + 1))
+
+if build_timed_out "0" "build succeeded"; then
+  echo "FAIL: build_timed_out is false for a successful build"
+  failures=$((failures + 1))
+else
+  echo "PASS: build_timed_out is false for a successful build"
+fi
+tests_run=$((tests_run + 1))
+
+build_rendered="$(render_template "$CLICKTEST_LIB_DIR/run_build.ps1" \
+  "REMOTE_DIR=C:/remote" "SLN_NAME=$RUN_SLN_NAME" "BUILD_TIMEOUT_SECONDS=600" \
+  "BUILD_TIMEOUT_EXIT_CODE=$RUN_BUILD_TIMEOUT_EXIT_CODE" "BUILD_TIMEOUT_MARKER=$RUN_BUILD_TIMEOUT_MARKER")"
+assert_contains "$build_rendered" "600" \
+  "run_build.ps1 is rendered with the timeout in seconds"
+assert_contains "$build_rendered" "$RUN_BUILD_TIMEOUT_MARKER" \
+  "run_build.ps1 is rendered with the timeout marker it prints on a kill"
+assert_contains "$build_rendered" "exit $RUN_BUILD_TIMEOUT_EXIT_CODE" \
+  "run_build.ps1 is rendered with the sentinel exit code on a kill"
+assert_contains "$build_rendered" "taskkill" \
+  "run_build.ps1 kills the build's process tree, not just its own process, on a timeout"
+
 echo
 echo "$tests_run tests, $failures failures"
 [[ "$failures" -eq 0 ]]

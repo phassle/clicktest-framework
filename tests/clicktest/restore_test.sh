@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Unit tests for lib/clicktest/restore.sh's decision logic: move to console,
 # re-check, reboot only if still failing (Spec issue #40 "The Target",
-# ticket #26's decision; ticket #44). run_probe, move_session_to_console and
-# reboot_target are all faked out here, the same way check_test.sh fakes
-# run_probe -- no network and no Target. The real tscon/reboot calls and the
-# live "after an RDP connect+disconnect" proof need a real Target; see
+# ticket #26's decision; ticket #44), plus ticket #50's lock refusal
+# ("clicktest restore refuses while a live lock is held, unless --force").
+# run_probe, move_session_to_console, reboot_target and lock_read are all
+# faked out here, the same way check_test.sh fakes run_probe -- no network
+# and no Target. The real tscon/reboot calls and the live "after an RDP
+# connect+disconnect" proof need a real Target; see
 # docs/adr/0003-run-over-ssh.md's "pending live proof" section and the
 # ticket's report. Run with:
 #   bash tests/clicktest/restore_test.sh
@@ -17,8 +19,17 @@ export CLICKTEST_LIB_DIR="$repo_root/lib/clicktest"
 source "$CLICKTEST_LIB_DIR/common.sh"
 # shellcheck source=../../lib/clicktest/check.sh
 source "$CLICKTEST_LIB_DIR/check.sh"
+# shellcheck source=../../lib/clicktest/run.sh
+source "$CLICKTEST_LIB_DIR/run.sh"
+# shellcheck source=../../lib/clicktest/lock.sh
+source "$CLICKTEST_LIB_DIR/lock.sh"
 # shellcheck source=../../lib/clicktest/restore.sh
 source "$CLICKTEST_LIB_DIR/restore.sh"
+
+# No test below wants cmd_restore to consult a real lock unless it says so:
+# default lock_read to "no lock" so the existing move/reboot tests (written
+# before ticket #50) keep exercising exactly the branch they always did.
+lock_read() { echo "LOCK_ABSENT"; }
 
 failures=0
 tests_run=0
@@ -160,6 +171,54 @@ assert_contains "$out" "local" "cmd_restore's local-target message names 'local'
 out="$(cmd_restore "not-a-valid-address" 2>&1)"; status=$?
 assert_eq "5" "$status" "cmd_restore exits 5 for a malformed address"
 assert_contains "$out" "Malformed" "cmd_restore says the address is malformed"
+
+# --- Ticket #50: refuses while a live lock is held, names the holder -------
+# run_probe is faked here too purely to detect whether cmd_restore ever got
+# past the lock check to probe the Target at all; it must not.
+
+probe_count_file="$(new_counter)"
+lock_read() {
+  format_lock_record "run-9" "other@host" "$(date -u +%s)" "600"
+}
+run_probe() { bump_counter "$probe_count_file"; echo "READY=true
+RESOLUTION=1920x1080"; }
+out="$(cmd_restore "ssh://agent@host" 2>&1)"; status=$?
+assert_eq "6" "$status" "cmd_restore exits 6 when a live lock is held"
+assert_contains "$out" "other@host (run run-9)" "cmd_restore names the lock's holder"
+assert_contains "$out" "--force" "cmd_restore's refusal mentions --force"
+assert_eq "0" "$(count_of "$probe_count_file")" "cmd_restore never probes the Target when it refuses for a live lock"
+rm -f "$probe_count_file"
+
+# --- Ticket #50: --force overrides a live lock ------------------------------
+
+probe_count_file="$(new_counter)"
+lock_read() {
+  format_lock_record "run-9" "other@host" "$(date -u +%s)" "600"
+}
+run_probe() { bump_counter "$probe_count_file"; echo "READY=true
+RESOLUTION=1920x1080"; }
+out="$(cmd_restore "ssh://agent@host" "true" 2>&1)"; status=$?
+assert_eq "0" "$status" "cmd_restore --force proceeds past a live lock"
+assert_contains "$out" "already ready" "cmd_restore --force still runs the Readiness check normally once past the lock"
+assert_eq "1" "$(count_of "$probe_count_file")" "cmd_restore --force does probe the Target"
+rm -f "$probe_count_file"
+
+# --- Ticket #50: a stale lock does not trigger the refusal, with or without
+# --force -- there is no live run to disturb.
+
+probe_count_file="$(new_counter)"
+lock_read() {
+  # Recorded 10000 seconds ago with a 60s timeout: long past stale
+  # (timeout + 2 minutes).
+  format_lock_record "run-9" "other@host" "$(( $(date -u +%s) - 10000 ))" "60"
+}
+run_probe() { bump_counter "$probe_count_file"; echo "READY=true
+RESOLUTION=1920x1080"; }
+out="$(cmd_restore "ssh://agent@host" 2>&1)"; status=$?
+assert_eq "0" "$status" "cmd_restore proceeds (without --force) when the held lock is stale"
+assert_eq "1" "$(count_of "$probe_count_file")" "cmd_restore probes the Target when the lock is merely stale"
+rm -f "$probe_count_file"
+lock_read() { echo "LOCK_ABSENT"; }
 
 echo
 echo "$tests_run tests, $failures failures"

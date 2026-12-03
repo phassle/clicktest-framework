@@ -95,7 +95,7 @@ run_cmd_run_local_with_fakes() {
   eval "run_local_build() { $1 ; }"
   eval "run_local_test() { $2 ; }"
   local out status
-  out="$(cmd_run "local" "" "$tmp_repo" 2>&1)"
+  out="$(cmd_run "local" "" "" "$tmp_repo" 2>&1)"
   status=$?
   rm -rf "$tmp_repo/evidence"
   printf '%s\n%s' "$status" "$out"
@@ -142,7 +142,7 @@ assert_contains "$output" "Evidence: evidence/" "cmd_run --target local names th
 
 eval 'run_local_build() { echo "build ok"; return 0; }'
 eval 'run_local_test() { echo "all green" > "$5"; return 0; }'
-out="$(cmd_run "local" "" "$tmp_repo" 2>&1)"
+out="$(cmd_run "local" "" "" "$tmp_repo" 2>&1)"
 run_dir="$(find "$tmp_repo/evidence" -mindepth 1 -maxdepth 1 -type d | head -1)"
 tests_run=$((tests_run + 1))
 if [[ -n "$run_dir" && -f "$run_dir/exit-code" && -f "$run_dir/build-output.log" ]]; then

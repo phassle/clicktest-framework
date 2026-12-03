@@ -120,7 +120,7 @@ The agent must know whether to fix its code or report the machine. So each kind 
 | 1 | At least one Click test failed | Read the Evidence, fix the code |
 | 2 | The build failed | Fix the code |
 | 3 | The Target is not ready or cannot be reached | Report it. Do not change the code |
-| 4 | Timeout | Look at the desktop screenshot |
+| 4 | Timeout (the build or the test step ran over `--timeout`) | Look at the desktop screenshot (test-step timeout) or the build log (build-step timeout) |
 | 5 | The call is wrong: no Target, bad address, unpushed commit or dirty tree | Fix the call |
 | 6 | The Target is busy | Wait, or report |
 
@@ -232,7 +232,7 @@ Last updated 3 December 2026.
 | Pull request comment per Scenario | [#47](https://github.com/phassle/App-QA-POC/issues/47) | Not started |
 | Explore scripts and the `click-test` skill | [#48](https://github.com/phassle/App-QA-POC/issues/48) | Not started |
 | Subscription status, built by an agent alone | [#49](https://github.com/phassle/App-QA-POC/issues/49) | Not started |
-| Several agents on one Target: the queue | [#50](https://github.com/phassle/App-QA-POC/issues/50) | Not started |
+| Several agents on one Target: the queue | [#50](https://github.com/phassle/App-QA-POC/issues/50) | Done. Lock, wait/stale-takeover, per-run-folder cleanup and `restore`'s refusal built; two simultaneous runs (one building while the other tests) demonstrated live, see [ADR 0007](docs/adr/0007-queue-lock-and-isolation.md) |
 | `spec-to-scenarios` fits a desktop Spec | [#51](https://github.com/phassle/App-QA-POC/issues/51) | Done |
 | Check in a member, and the demo steps | [#52](https://github.com/phassle/App-QA-POC/issues/52) | Not started |
 | Adoption guide and known limitations | [#53](https://github.com/phassle/App-QA-POC/issues/53) | Not started |
