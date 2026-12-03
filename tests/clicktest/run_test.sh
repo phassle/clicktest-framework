@@ -284,6 +284,32 @@ assert_contains "$build_rendered" "exit $RUN_BUILD_TIMEOUT_EXIT_CODE" \
 assert_contains "$build_rendered" "taskkill" \
   "run_build.ps1 kills the build's process tree, not just its own process, on a timeout"
 
+
+# --- finish_run (ticket: review of Spec 40 -- the repeated "write exit-code
+# file, message, echo Evidence:, exit N" block at every run-ending path, now
+# one helper). Run in a subshell since it calls `exit`.
+
+tmp_evidence="$(mktemp -d)"
+
+out="$(finish_run 0 "$tmp_evidence" "run-1" 2>&1)"; status=$?
+assert_eq "0" "$status" "finish_run exits with the code it is given"
+assert_eq "exit-code: 0" "$(cat "$tmp_evidence/exit-code")" "finish_run writes 'exit-code: N' into EVIDENCE_DIR/exit-code by default"
+assert_contains "$out" "Evidence: evidence/run-1" "finish_run prints the Evidence line naming the run id"
+
+rm -f "$tmp_evidence/exit-code"
+out="$(finish_run 3 "$tmp_evidence" "run-2" false 2>&1)"; status=$?
+assert_eq "3" "$status" "finish_run exits with the code it is given, even when told to skip the exit-code file"
+tests_run=$((tests_run + 1))
+if [[ ! -e "$tmp_evidence/exit-code" ]]; then
+  echo "PASS: finish_run with WRITE_EXIT_CODE_FILE=false does not write EVIDENCE_DIR/exit-code"
+else
+  echo "FAIL: finish_run with WRITE_EXIT_CODE_FILE=false wrote EVIDENCE_DIR/exit-code anyway"
+  failures=$((failures + 1))
+fi
+assert_contains "$out" "Evidence: evidence/run-2" "finish_run still prints the Evidence line when it skips the exit-code file"
+
+rm -rf "$tmp_evidence"
+
 echo
 echo "$tests_run tests, $failures failures"
 [[ "$failures" -eq 0 ]]
