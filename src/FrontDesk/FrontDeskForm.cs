@@ -89,7 +89,17 @@ public sealed class FrontDeskForm : Form
         };
         ResultsDataGridView.Columns.Add("Name", "Name");
         ResultsDataGridView.Columns.Add("MemberStatus", "Member status");
-        ResultsDataGridView.SelectionChanged += (_, _) => ShowSubscriptionStatusForSelection();
+
+        // CurrentCellChanged, not SelectionChanged: confirmed live against
+        // the real Target while building this ticket. SelectionChanged
+        // tracks the grid's Selected rows/cells, not CurrentRow -- so after
+        // PerformSearch's own ClearSelection() (which deselects but leaves
+        // CurrentCell untouched) the handler still read the old CurrentRow
+        // and showed its status, and the later `CurrentCell = null` raised
+        // no SelectionChanged at all (no Selected state changed by it).
+        // CurrentCellChanged fires exactly when CurrentRow itself changes,
+        // including to null, which is what this label needs to track.
+        ResultsDataGridView.CurrentCellChanged += (_, _) => ShowSubscriptionStatusForSelection();
 
         StatusLabel = new Label
         {
