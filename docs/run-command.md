@@ -53,6 +53,17 @@ Two agents can point `clicktest run` at the same Target at once: a Desktop sessi
 - **Each run gets its own folder** on the Target (`C:/clicktest/runs/<run-id>`), so two runs never collide on files, even while overlapping. At the start of every run, folders older than 24 hours are deleted, except whoever currently holds the lock (if anyone) -- so an old run is cleaned up without ever deleting a run still in progress.
 - **`clicktest restore --target <target>` refuses while a lock is held**, naming the holder, rather than risking a reboot or session move out from under a run in progress. `--force` overrides it.
 
+## The Restore command
+
+`clicktest restore --target <ssh://user@host[:port]>` moves a disconnected Remote Desktop session back onto the console, re-runs the Readiness check, and reboots the Target only if it still fails ([ticket #26](https://github.com/phassle/App-QA-POC/issues/26); built in [ticket #44](https://github.com/phassle/App-QA-POC/issues/44)). `--force` overrides the queue refusal below; an agent should never pass it on its own.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | The Target is now ready (it was already ready, or moving the session to the console fixed it) |
+| 3 | The Target could not be reached, or is still not ready after a reboot was issued (the reboot drops the SSH connection, so readiness cannot be confirmed synchronously -- run `clicktest check` again once the Target is back) |
+| 5 | The call itself is wrong: a malformed address, or `--target local` (a local session has no Remote Desktop session to restore) |
+| 6 | The Target is busy: a live lock is held and `--force` was not given |
+
 ## Evidence
 
 Every run, in both modes, leaves its Evidence in the caller's own checkout under `evidence/<run-id>/`. The folder is gitignored. The run id is the UTC start time, the short commit hash (or `nogit` in `local` mode when the checkout is not a git repository) and four random characters, e.g. `20261202T101500Z-6c57b30-a3f9`.
