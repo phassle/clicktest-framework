@@ -41,7 +41,7 @@ readonly RUN_REMOTE_BASE_DIR='C:/clicktest/runs'
 # line in its output. build_timed_out (below) checks both.
 readonly RUN_BUILD_TIMEOUT_EXIT_CODE=124
 readonly RUN_BUILD_TIMEOUT_MARKER='CLICKTEST_BUILD_TIMED_OUT'
-# Spec #77: another app's Click tests run through the same Run command.
+# Another app's Click tests run through the same Run command.
 # CLICKTEST_SOLUTION (what the build step restores and builds: a .sln or a
 # single .csproj), CLICKTEST_PROJECT and CLICKTEST_FILTER override these
 # three; unset, the front desk app's are the default.

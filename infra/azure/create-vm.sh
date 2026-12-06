@@ -45,8 +45,8 @@ SHUTDOWN_TIME_UTC="${SHUTDOWN_TIME_UTC:-1800}" # shuts down every evening, 19:00
 
 # Windows 11 Enterprise in Azure needs a qualifying per-user client licence
 # (Multitenant Hosting Rights: Microsoft 365 E3/E5, Windows Enterprise E3/E5
-# or Windows VDA E3/E5 -- see docs/research/windows-licence.md on branch
-# research/windows-licence, and infra/azure/HUMAN-CHECKLIST.md). Confirm that
+# or Windows VDA E3/E5 -- see docs/research/windows-licence.md
+# and infra/azure/HUMAN-CHECKLIST.md). Confirm that
 # licence is held for this subscription, by a real person accountable for it,
 # before setting WINDOWS11_LICENSE_CONFIRMED=true. The default below needs no
 # licence at all: Windows Server with the Desktop Experience installation

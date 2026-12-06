@@ -28,8 +28,7 @@ Tailscale. See the comment at the top of `create-vm.sh` for every variable.
 By default the machine is Windows Server with Desktop Experience, which
 needs no Windows client licence. Set `WINDOWS11_LICENSE_CONFIRMED=true` only
 after confirming the subscription holds a qualifying per-user licence (see
-the checklist and `docs/research/windows-licence.md` on branch
-`research/windows-licence`) to get Windows 11 Enterprise instead.
+the checklist and `docs/research/windows-licence.md`) to get Windows 11 Enterprise instead.
 
 The script is idempotent at the resource-group level: delete the resource
 group (below) and run it again for a clean Target, with no manual steps.
@@ -117,8 +116,7 @@ Click test.
 **To leave safely:** use the "Disconnect to console" shortcut on the
 desktop (from `bootstrap.ps1`) before closing the Remote Desktop window. It
 runs the documented command, `tscon <sessionID> /dest:console` (see
-`docs/research/desktop-session-over-ssh.md` on branch
-`research/desktop-session-over-ssh`), which reconnects your session onto the
+`docs/research/desktop-session-over-ssh.md`), which reconnects your session onto the
 physical console and disconnects Remote Desktop cleanly, instead of leaving
 the session locked.
 

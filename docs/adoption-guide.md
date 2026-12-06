@@ -168,7 +168,7 @@ and `tests/repo/verify_skills_byte_identical.sh`, the check that keeps it that w
 | The Target contract, its two modes, and the Readiness check | A Windows machine with a Desktop session, an SSH address, .NET and git. `local` (the caller is already on the Target) and `ssh://user@host[:port]` (fetched and built there). `clicktest check` is read-only and fails below 1024×768. | [ADR 0003](adr/0003-run-over-ssh.md), `docs/run-command.md` |
 | The model for several agents on one Target | One lock file covering only the test step (not the build); a waiting run prints who holds it and gives up after a configurable wait; a stale lock is taken over; each run gets its own folder. | [ADR 0007](adr/0007-queue-lock-and-isolation.md) |
 | The `AutomationId` conventions | The control's `Name`; `<Purpose><ControlType>` in PascalCase, static and unique within its window; rows in a grid or list found by content, never by id. | [ADR 0006](adr/0006-front-desk-automationid-conventions.md) |
-| The Windows licence | Windows Server with Desktop Experience by default, needing no client licence. Windows 11 Enterprise only once a qualifying per-user licence (Microsoft 365 or Windows Enterprise/VDA E3/E5) is confirmed for the subscription. | [ticket #5](https://github.com/phassle/App-QA-POC/issues/5), `docs/research/windows-licence.md` (branch `research/windows-licence`), `infra/azure/HUMAN-CHECKLIST.md` |
+| The Windows licence | Windows Server with Desktop Experience by default, needing no client licence. Windows 11 Enterprise only once a qualifying per-user licence (Microsoft 365 or Windows Enterprise/VDA E3/E5) is confirmed for the subscription. | [ticket #5](https://github.com/phassle/App-QA-POC/issues/5), `docs/research/windows-licence.md`, `infra/azure/HUMAN-CHECKLIST.md` |
 
 ## Known limitations
 
@@ -211,7 +211,7 @@ What remains after this demo, each linked to [Spec #40](https://github.com/phass
 | New: swap the front desk fixture for beefcake's real seed | The fixture is a mock, not beefcake's own seed (no read access to `Monterro-External/beefcake-platform` when it was built) — see [ADR 0005](adr/0005-front-desk-data-source-and-ui-framework.md) and `fixtures/front-desk/NOTE.md` |
 | New: `PrComment`'s `FindSpec` should keep trying candidates | A pull request body that mentions an unrelated issue earlier in sort order than the real ticket makes the PR comment script fail outright instead of finding the right Spec — measured live on PR #59, not fixed; see `docs/known-limitations.md` |
 
-The next real app this approach is likely to be adopted for is TimeXtender. Its repo was
+The next real app this approach is likely to be adopted for was not yet chosen. Its repo was
 not available to read while writing this guide, so this guide makes no claim about its
 tech stack, its data access, or how well its UI exposes itself to UI Automation — treat
 every choice above as a starting point to re-measure, not an assumption that carries over.

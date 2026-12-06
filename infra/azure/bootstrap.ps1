@@ -109,8 +109,7 @@ Write-Output '7/7 Desktop shortcut: disconnect to console'
 # Closing the Remote Desktop window (rather than signing out) leaves the
 # auto-logon session merely disconnected, which locks it and can break a
 # Click test; the documented fix is "tscon <sessionID> /dest:console" (see
-# docs/research/desktop-session-over-ssh.md on branch
-# research/desktop-session-over-ssh). This script and shortcut give a
+# docs/research/desktop-session-over-ssh.md). This script and shortcut give a
 # Remote Desktop user a one-click way to do that themselves. NEEDS A TARGET
 # TO VERIFY: the `quser` column parsing below has not been run for real.
 $clicktestDir = 'C:\ProgramData\clicktest'

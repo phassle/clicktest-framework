@@ -10,7 +10,7 @@ so this ADR only records what this ticket itself had to decide: where the guide 
 which choices get a link to an existing ADR versus a ticket with no ADR of its own, and
 what happens to each of the five pieces of unfinished business the user named directly
 (the mock fixture, video, the `clicktest restore` live proof, ticket #42's open checks,
-and TimeXtender as the next real app).
+and the next real app).
 
 ## Where the guide lives
 
@@ -66,7 +66,7 @@ human checklist; a reader who wants the full reasoning already has a direct path
 - **Ticket #42's three open checks**: left open, called out by name in the guide's known
   limitations section and in `docs/known-limitations.md` (new bullet), rather than implied
   to be done by the README's existing "three checks remain" line alone.
-- **TimeXtender as the next real app**: named in the guide's follow-up section as context
+- **The next real app**: named in the guide's follow-up section as context
   for #15 and #18's comments, with an explicit statement that its repository was not
   available to read and that no claim is made about its technology or architecture. This
   keeps #15/#18's comments honest about what is actually known versus assumed.
@@ -86,7 +86,7 @@ issue exists for one gap and not another.
 - **Close #15, #17 or #18 outright**, reasoning that each is now moot since the demo is
   finished. Rejected: ticket #53's own acceptance criterion says the four parked issues
   are "updated or closed," leaving the choice open per issue; none of the three carries a
-  reason strong enough to close rather than leave for whoever adopts this next (TimeXtender's
+  reason strong enough to close rather than leave for whoever adopts this next (the next real app's
   own needs, once its repository can actually be read, are what would settle Aspire and the
   UIA survey; the queue-versus-parallel-machines question in #17 depends on a scale this
   demo never reached). Commenting and leaving each open, per the rule for an unresolved

@@ -9,7 +9,7 @@
 **Considered options**
 
 - A self-hosted runner: kept as the fallback only, triggered solely by the three-part rule in ticket 25 (the test passes on the Windows 11 Target, fails on the hosted runner for a reason tied to its desktop, and a workflow change does not fix it). Not triggered here; see the measured answers below.
-- pywinauto and the Appium successors to WinAppDriver (`appium-wincore-driver`, NovaWindows): see `research/test-tool-candidates`. Both add a second language runtime or an extra WebDriver-over-HTTP hop that the in-process, single-language FlaUI stack does not need.
+- pywinauto and the Appium successors to WinAppDriver (`appium-wincore-driver`, NovaWindows): see `docs/research/test-tool-candidates.md`. Both add a second language runtime or an extra WebDriver-over-HTTP hop that the in-process, single-language FlaUI stack does not need.
 
 **Measured here (ticket 41, 10 consecutive green runs on `windows-2025-vs2026`, 2026-12-02).**
 
