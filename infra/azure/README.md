@@ -78,7 +78,29 @@ working Target from nothing.
 | `start-vm.sh` | Starts a server from `servers.txt` if it is stopped and waits until it answers on SSH; unit-tested in `tests/azure/`. |
 | `servers.txt` | The servers `start-vm.sh` knows: name, resource group, SSH user, SSH host. A new server is one more line. |
 | `bootstrap.ps1` | Installs OpenSSH, .NET and git, joins Tailscale (if a key is given), turns on auto-logon, turns off screen lock/screen saver/sleep, and restricts Remote Desktop to the same source as SSH. |
+| `setup-agent.sh`, `setup-agent.ps1` | Makes the Target a machine the coding agent works on: gh, Node.js, Claude Code, Git Bash on PATH, an SSH key for `agent@localhost`, `CLICKTEST_TARGET`, and the clones under `C:\Source`. Idempotent. See "Agent on the Target". |
 | `lib/reject-open-ssh-source.sh` | The check that refuses an SSH source meaning the whole internet; unit-tested in `tests/azure/`. |
+
+## Agent on the Target
+
+To run the coding agent (Claude Code) on the Target itself, writing and testing code on one machine with the same flow as from a Mac ([ADR 0013](../../docs/adr/0013-agent-on-the-target-over-ssh.md), issue #67):
+
+```sh
+infra/azure/setup-agent.sh agent@vm-appqapoc-01   # 1. install the tools, the localhost SSH key, CLICKTEST_TARGET
+ssh agent@vm-appqapoc-01                          # 2. log in, as a person (open both links on the Mac)
+  gh auth login                                   #    GitHub.com, HTTPS, login with a web browser
+  claude                                          #    /login, wait for "Login successful", then /exit
+infra/azure/setup-agent.sh agent@vm-appqapoc-01   # 3. clone the repos to C:\Source\<owner>\<repo>, check all
+```
+
+Step 3 ends with `Ready.` when both logins work. Then work in an SSH session on the Target (plain `ssh` or a Herdr pane):
+
+```sh
+cd /c/Source/phassle/App-QA-POC
+./clicktest run          # CLICKTEST_TARGET=ssh://agent@localhost is already set
+```
+
+Run it again after recreating the VM: every step checks first. Its install steps were proven by hand on 2026-12-06, and the script itself was run against the already set-up VM. The first run of the script on a fresh VM is still to be seen. Why each step is needed, and the traps found doing it, are in `learnings/2026-12-06-agent-on-the-target.md`.
 
 ## Leaving the machine with Remote Desktop
 
