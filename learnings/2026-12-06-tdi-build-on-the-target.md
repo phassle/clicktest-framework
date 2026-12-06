@@ -27,6 +27,15 @@ The first try of the same flow on an app that is not ours: TimeXtender Data Inte
 - **Buttons and text boxes are `Pane`**, not `Button` and `Edit`; the class name (`WindowsForms10.BUTTON...`, `WindowsForms10.EDIT...`) tells them apart. The Email box has no `ValuePattern`, so typing means a real click and keys.
 - **Menus and the toolbar** have names ("File", "Edit", ..., "Build Information - Development", "Debug"); the toolbar buttons have none.
 
+## The Inner loop, and the Outer loop faked
+
+- **Click tests:** `tests/Tdi.ClickTests`, one per Scenario of Spec #77. TDI is not built by `clicktest run`: the test project has no reference to it, and `TdiAppLocator` starts the `.exe` already built on the Target (`TDI_EXE` overrides the path). The build step only builds the test project (`CLICKTEST_SOLUTION`, see `docs/run-command.md`).
+- **Inner loop:** `clicktest run` from the Mac against `ssh://agent@vm-appqapoc-01`, run `20261206T220723Z-80a490f-l54v`: 4 of 4 passed on the first try, each test about 10 seconds, and every screenshot shows the dialog in the state its Scenario names.
+- **Outer loop, faked:** the hosted runner cannot build TDI (no access to its repo or its NuGet feed, and the build needs Visual Studio Build Tools). The evidence page is made on the Mac with the same command the workflow runs:
+  `dotnet run --project src/PrComment/PrComment.csproj -- --repo phassle/App-QA-POC --spec 77 --click-tests-dir tests/Tdi.ClickTests --trx <run>/test-results.trx --evidence-dir <run> --page-only`
+  (with `DOTNET_ROLL_FORWARD=Major` on a Mac with only .NET 10). It writes `<run>/evidence.html`: "4 of 4 Scenarios passed", each Scenario with its screenshot.
+- **The Target's screen is 1280x1024 now**, up from 1024x768, so screenshots are easier to read. Set from inside the Desktop session with `ChangeDisplaySettings` (`CDS_UPDATEREGISTRY`), run through a scheduled task with `/it`; `clicktest check` reports the new size. A Remote Desktop login can change it again.
+
 ## Traps (do not repeat)
 
 - **`AutomationElement.SetFocus()` did not move the keyboard focus** into the dialog while another window (Windows Terminal) was in front. `SendKeys` then typed into Windows Terminal instead. No Enter was sent, so nothing ran, but a Click test that types must first bring the window to the front (`SetForegroundWindow`), click the field, and check that `AutomationElement.FocusedElement` is the field before it types.
