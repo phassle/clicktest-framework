@@ -77,6 +77,13 @@ New-Item -Path $policy -Force | Out-Null
 New-ItemProperty -Path $policy -Name NoLockScreen -Value 1 -PropertyType DWord -Force | Out-Null
 $system = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
 New-ItemProperty -Path $system -Name InactivityTimeoutSecs -Value 0 -PropertyType DWord -Force | Out-Null
+# No "Choose privacy settings for your device" screen at the first logon. On
+# a recreated Target it sat on top of the desktop, so every Click test passed
+# (UI Automation reaches the window underneath) while every screenshot showed
+# that screen instead of the app (issues #67, #69).
+$oobe = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE'
+New-Item -Path $oobe -Force | Out-Null
+New-ItemProperty -Path $oobe -Name DisablePrivacyExperience -Value 1 -PropertyType DWord -Force | Out-Null
 # $AdminUser has never logged on yet at this point (this script runs before
 # the first auto-logon), so there is no HKCU hive for that account to edit
 # directly. Disable the screen saver in the Default user profile instead, so

@@ -1,0 +1,5 @@
+# The Azure servers start-vm.sh can start. One per line:
+#   <name> <resource-group> <ssh-user> [<ssh-host>, default <name>]
+# <name> is the Azure VM name. <ssh-host> is how this computer reaches it
+# (its Tailscale name by default).
+vm-appqapoc-01  rg-appqapoc  agent

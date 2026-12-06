@@ -236,6 +236,7 @@ Last updated 3 December 2026.
 | `spec-to-scenarios` fits a desktop Spec | [#51](https://github.com/phassle/App-QA-POC/issues/51) | Done |
 | Check in a member, and the demo steps | [#52](https://github.com/phassle/App-QA-POC/issues/52) | Done. Four Click tests (AS-3, AS-10, AS-11, AS-12), green on the real Target; a second deliberate-bug branch and pull request kept open as the counter-example; see [ADR 0011](docs/adr/0011-check-in-and-demo-wrap-up.md) and `docs/demo-steps.md` |
 | Adoption guide and known limitations | [#53](https://github.com/phassle/App-QA-POC/issues/53) | Done. `docs/adoption-guide.md`, the choices table and [ADR 0012](docs/adr/0012-adoption-guide-and-follow-ups.md); follow-ups [#62](https://github.com/phassle/App-QA-POC/issues/62)/[#63](https://github.com/phassle/App-QA-POC/issues/63) opened, parked issues [#15](https://github.com/phassle/App-QA-POC/issues/15)-[#18](https://github.com/phassle/App-QA-POC/issues/18) commented and left open |
+| The coding agent on the Target (discovery) | [#67](https://github.com/phassle/App-QA-POC/issues/67) | Shown live: Claude Code on the Target ran `clicktest run` against `ssh://agent@localhost`, 12 of 12 green. Setup is `infra/azure/setup-agent.sh`; see [ADR 0013](docs/adr/0013-agent-on-the-target-over-ssh.md) |
 
 The order the tickets depend on each other:
 

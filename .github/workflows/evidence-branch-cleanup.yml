@@ -1,0 +1,30 @@
+name: Evidence branch cleanup
+
+# Issue #69: front-desk-click-test.yml keeps each pull request's Click test
+# screenshots on a branch of its own, evidence-pr-<n>, for the PR comment to
+# show. When the pull request closes (merged or not), that branch goes too.
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: write
+
+jobs:
+  delete:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Delete evidence-pr-${{ github.event.pull_request.number }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: evidence-pr-${{ github.event.pull_request.number }}
+        run: |
+          if gh api -X DELETE "repos/${REPO}/git/refs/heads/${BRANCH}" >/dev/null 2>&1; then
+            echo "Deleted ${BRANCH}."
+          else
+            echo "No ${BRANCH} to delete."
+          fi

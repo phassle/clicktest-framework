@@ -16,12 +16,28 @@ public static class CommentRenderer
 {
     public static string MarkerFor(int specNumber) => $"<!-- clicktest-scenario-report: spec-{specNumber} -->";
 
-    public static string Render(int specNumber, IReadOnlyList<ScenarioMatch> matches, string? evidenceUrl)
+    /// <param name="screenshotUrl">
+    /// Issue #69: where each Scenario's screenshot can be read from (the pull
+    /// request's evidence branch). Null, or a null result, shows no image.
+    /// Asked only for a Scenario with exactly one test.
+    /// </param>
+    public static string Render(
+        int specNumber,
+        IReadOnlyList<ScenarioMatch> matches,
+        string? evidenceUrl,
+        Func<ScenarioMatch, string?>? screenshotUrl = null)
     {
         var builder = new StringBuilder();
         builder.AppendLine(MarkerFor(specNumber));
-        builder.AppendLine($"### Click test results for Spec #{specNumber}");
+        builder.AppendLine($"### Acceptance Scenarios (BDD) for Spec #{specNumber}");
         builder.AppendLine();
+
+        if (!string.IsNullOrEmpty(evidenceUrl))
+        {
+            builder.AppendLine(
+                $"Every Scenario with its screenshot, on one page: `evidence.html` in the [Evidence artifact]({evidenceUrl}).");
+            builder.AppendLine();
+        }
 
         var duplicateCount = matches.Count(m => m.Kind == ScenarioResultKind.Duplicate);
         if (duplicateCount > 0)
@@ -37,13 +53,13 @@ public static class CommentRenderer
 
         foreach (var match in matches)
         {
-            builder.AppendLine(RenderRow(match, evidenceUrl));
+            builder.AppendLine(RenderRow(match, evidenceUrl, screenshotUrl));
         }
 
         return builder.ToString();
     }
 
-    private static string RenderRow(ScenarioMatch match, string? evidenceUrl)
+    private static string RenderRow(ScenarioMatch match, string? evidenceUrl, Func<ScenarioMatch, string?>? screenshotUrl)
     {
         var scenario = match.Scenario;
         var idAndName = $"**{Escape(scenario.Id)}** {Escape(scenario.Name)}";
@@ -52,6 +68,15 @@ public static class CommentRenderer
         var evidenceCell = showsEvidence && !string.IsNullOrEmpty(evidenceUrl)
             ? $"[Evidence]({evidenceUrl})"
             : "–"; // en dash: nothing to link to.
+
+        var imageUrl = screenshotUrl is not null && EvidencePageRenderer.ScreenshotFileName(match) is not null
+            ? screenshotUrl(match)
+            : null;
+        if (!string.IsNullOrEmpty(imageUrl))
+        {
+            var image = $"<a href=\"{imageUrl}\"><img src=\"{imageUrl}\" width=\"320\" alt=\"{Escape(scenario.Id)}\"></a>";
+            evidenceCell = evidenceCell == "–" ? image : $"{image}<br>{evidenceCell}";
+        }
 
         return $"| {idAndName} | {givenWhenThen} | {resultText} | {evidenceCell} |";
     }
