@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Where the agent runs</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&display=swap">
+<style>
+/* VOICE work: a technical explainer for the team, newspaper graphics desk
+   IDEA two route maps printed side by side, same grid, so the one move is plain to see
+   PICTURE two wiring diagrams: the Mac, the Target, its SSH and Desktop sessions, the arrows of one run
+   COLOUR pale pink ground, ink, teal for the agent, claret for the move between the two
+   TYPE Libre Franklin 800 for titles, Libre Franklin for text
+   LAYOUT title and finding across the top, the two diagrams side by side (stacked under 900px), then table, steps, traps */
+:root{color-scheme:light dark;--bg:light-dark(#ffe3dc,#1c1512);--ink:light-dark(#1a1817,#f3ece8);--soft:light-dark(#5b4f4a,#c2b4ad);--teal:light-dark(#0d7680,#4fc2c9);--claret:light-dark(#990f3d,#f0708f);--panel:light-dark(#fff4f0,#271d19);--rule:light-dark(#e3bfb4,#4a3a33)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Libre Franklin",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-weight:800;font-size:clamp(32px,4.4vw,50px);line-height:1.05;letter-spacing:-.02em;margin:0 0 14px;text-wrap:balance;max-width:20ch}
+h2{font-weight:800;font-size:26px;line-height:1.15;letter-spacing:-.01em;margin:0 0 12px;text-wrap:balance}
+h3{font-weight:800;font-size:19px;margin:0 0 6px}
+p{margin:0 0 12px;max-width:68ch}
+.lede{font-size:18px;max-width:62ch}
+.soft{color:var(--soft)}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;margin-top:28px}
+figure{margin:0;background:var(--panel);border:1px solid var(--rule);padding:18px 18px 14px}
+figure h3 span{color:var(--teal)}
+.dia{overflow-x:auto}
+.dia svg{display:block;width:100%;min-width:520px;height:auto}
+figcaption{font-size:15px;color:var(--soft);margin-top:10px}
+svg text{font-family:"Libre Franklin",system-ui,sans-serif;fill:currentColor}
+.box{fill:none;stroke:currentColor;stroke-width:1.5}
+.ses{fill:var(--bg);stroke:currentColor;stroke-width:1}
+.agent{fill:var(--teal);stroke:none}
+.agent-t{fill:#fff;font-weight:600}
+.arr{stroke:currentColor;stroke-width:1.6;fill:none}
+.arr.c{stroke:var(--claret)}
+.lab{font-size:12.5px}
+.lab.c{fill:var(--claret);font-weight:600}
+.big{font-size:15px;font-weight:800}
+.small{font-size:12px;fill:var(--soft)}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--rule)}
+thead th{font-weight:800;border-bottom:2px solid var(--ink)}
+td:first-child{font-weight:600;width:22%}
+td.c{color:var(--claret);font-weight:600}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;overflow-wrap:anywhere}
+pre{overflow-x:auto;background:var(--panel);border:1px solid var(--rule);padding:12px 14px;margin:8px 0 14px;font-size:14px;line-height:1.5}
+pre code{font-size:inherit;overflow-wrap:normal}
+.steps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px}
+ol{margin:0;padding-left:1.3em}
+li{margin-bottom:10px}
+.traps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17em),1fr));gap:18px 28px;list-style:none;padding:0}
+.traps li{border-top:2px solid var(--claret);padding-top:10px;margin:0}
+.traps b{display:block;margin-bottom:4px}
+.foot{font-size:14px;color:var(--soft)}
+@media(max-width:900px){.pair,.steps{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{border:0;padding:3px 0;width:auto}.stack td::before{content:attr(data-l);display:block;font-size:12px;color:var(--soft);font-weight:400}}
+</style>
+</head>
+<body>
+
+<section class="band"><div class="wrap">
+<h1>The agent can run on your Mac or on the Target, and the flow is the same</h1>
+<p class="lede">Click tests need a Windows Desktop session. The agent reaches it over SSH in both setups. The only thing that moves is Claude Code: from your Mac onto the Target, which then connects over SSH to itself. Both setups ran the 12 Click tests green against <code>vm-appqapoc-01</code>.</p>
+
+<div class="pair">
+<figure>
+<h3>Scenario 1: <span>the agent on your Mac</span></h3>
+<div class="dia">
+<svg viewBox="0 0 640 340" role="img" aria-label="Claude Code on the Mac runs clicktest, which connects over SSH and Tailscale to the Target, builds there, starts the Click tests in the Desktop session through a scheduled task, and copies the Evidence back to the Mac.">
+<defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<rect class="box" x="16" y="30" width="196" height="270" rx="4"/>
+<text class="big" x="30" y="56">Your Mac</text>
+<rect class="agent" x="30" y="74" width="168" height="62" rx="3"/>
+<text class="agent-t lab" x="42" y="98">Claude Code</text>
+<text class="agent-t lab" x="42" y="118">writes code, runs TDD</text>
+<rect class="ses" x="30" y="150" width="168" height="62" rx="3"/>
+<text class="lab" x="42" y="174">checkout, pushed</text>
+<text class="lab" x="42" y="194">./clicktest run</text>
+<text class="small" x="30" y="236">CLICKTEST_TARGET=</text>
+<text class="small" x="30" y="252">ssh://agent@vm-appqapoc-01</text>
+<rect class="box" x="268" y="30" width="356" height="270" rx="4"/>
+<text class="big" x="282" y="56">Target: vm-appqapoc-01</text>
+<rect class="ses" x="282" y="74" width="150" height="138" rx="3"/>
+<text class="lab" x="294" y="98">SSH session</text>
+<text class="small" x="294" y="120">no desktop</text>
+<text class="lab" x="294" y="150">unpacks the commit</text>
+<text class="lab" x="294" y="170">dotnet build</text>
+<rect class="ses" x="460" y="74" width="150" height="138" rx="3"/>
+<text class="lab" x="472" y="98">Desktop session</text>
+<text class="small" x="472" y="120">auto-logon</text>
+<text class="lab" x="472" y="150">the app's window</text>
+<text class="lab" x="472" y="170">FlaUI Click tests</text>
+<path class="arr c" d="M198 181H280" marker-end="url(#a1)"/>
+<text class="lab c" x="206" y="172">ssh, Tailscale</text>
+<path class="arr" d="M432 143H458" marker-end="url(#a1)"/>
+<text class="lab" x="400" y="236">scheduled task /it</text>
+<path class="arr" d="M445 222V150" stroke-dasharray="3 3"/>
+<path class="arr" d="M535 212V276H120V214" marker-end="url(#a1)"/>
+<text class="lab" x="300" y="268">Evidence back by scp</text>
+</svg>
+</div>
+<figcaption>The Target holds no credential: the Mac sends the pushed commit with <code>git archive</code> over SSH (ADR 0003).</figcaption>
+</figure>
+
+<figure>
+<h3>Scenario 2: <span>the agent on the Target</span></h3>
+<div class="dia">
+<svg viewBox="0 0 640 340" role="img" aria-label="Claude Code runs in an SSH session on the Target. Its clicktest connects over SSH to localhost on the same machine, builds there, starts the Click tests in the Desktop session through a scheduled task, and copies the Evidence into the clone on the same machine. The Mac is only a terminal.">
+<defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<rect class="box" x="16" y="30" width="110" height="270" rx="4" stroke-dasharray="5 4"/>
+<text class="big" x="28" y="56">Your Mac</text>
+<text class="lab" x="28" y="98">a terminal:</text>
+<text class="lab" x="28" y="118">ssh or a</text>
+<text class="lab" x="28" y="138">Herdr pane</text>
+<text class="small" x="28" y="236">can be closed;</text>
+<text class="small" x="28" y="252">work goes on</text>
+<rect class="box" x="148" y="30" width="476" height="270" rx="4"/>
+<text class="big" x="162" y="56">Target: vm-appqapoc-01</text>
+<rect class="agent" x="162" y="74" width="146" height="138" rx="3"/>
+<text class="agent-t lab" x="172" y="98">Claude Code</text>
+<text class="agent-t lab" x="172" y="118">in an SSH session</text>
+<text class="agent-t lab" x="172" y="150">C:\Source\phassle\</text>
+<text class="agent-t lab" x="172" y="168">App-QA-POC</text>
+<text class="agent-t lab" x="172" y="196">./clicktest run</text>
+<rect class="ses" x="330" y="74" width="128" height="138" rx="3"/>
+<text class="lab" x="340" y="98">SSH session</text>
+<text class="small" x="340" y="120">agent@localhost</text>
+<text class="lab" x="340" y="150">unpacks the</text>
+<text class="lab" x="340" y="168">commit, builds</text>
+<rect class="ses" x="478" y="74" width="132" height="138" rx="3"/>
+<text class="lab" x="488" y="98">Desktop session</text>
+<text class="small" x="488" y="120">auto-logon</text>
+<text class="lab" x="488" y="150">the app's window</text>
+<text class="lab" x="488" y="170">FlaUI Click tests</text>
+<path class="arr" d="M126 118H160" marker-end="url(#a2)"/>
+<path class="arr c" d="M308 181H328" marker-end="url(#a2)"/>
+<text class="lab c" x="312" y="236" text-anchor="end">ssh to itself</text>
+<path class="arr c" d="M318 230V186" stroke-dasharray="3 3"/>
+<path class="arr" d="M458 143H476" marker-end="url(#a2)"/>
+<text class="lab" x="420" y="252">scheduled task /it</text>
+<path class="arr" d="M467 238V150" stroke-dasharray="3 3"/>
+<path class="arr" d="M560 212V280H200V214" marker-end="url(#a2)"/>
+<text class="lab" x="380" y="274">Evidence into the clone</text>
+</svg>
+</div>
+<figcaption><code>CLICKTEST_TARGET=ssh://agent@localhost</code>. Same push rule, same queue, same <code>restore</code>: <code>clicktest</code> did not change (ADR 0013).</figcaption>
+</figure>
+</div>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>What differs, row by row</h2>
+<div class="tbl">
+<table class="stack">
+<thead><tr><th></th><th>Scenario 1: agent on the Mac</th><th>Scenario 2: agent on the Target</th></tr></thead>
+<tbody>
+<tr><td>Claude Code runs</td><td>On the Mac</td><td class="c">On the Target, in an SSH session</td></tr>
+<tr><td><code>CLICKTEST_TARGET</code></td><td><code>ssh://agent@vm-appqapoc-01</code></td><td class="c"><code>ssh://agent@localhost</code></td></tr>
+<tr><td>Code that is tested</td><td>The pushed commit, from a clean tree</td><td>The same</td></tr>
+<tr><td>Queue/lock and <code>restore</code></td><td>Yes</td><td>Yes</td></tr>
+<tr><td>Evidence ends up</td><td><code>evidence/&lt;run-id&gt;</code> in the Mac's checkout</td><td><code>evidence/&lt;run-id&gt;</code> in the clone on the Target</td></tr>
+<tr><td>Credentials on the Target</td><td>None</td><td class="c">gh login, Claude login, a key for <code>agent@localhost</code></td></tr>
+<tr><td>Mac must stay on</td><td>Yes, while the agent works</td><td>No: only to start the VM and to type</td></tr>
+<tr><td>Setup</td><td><code>create-vm.sh</code>, Tailscale on the Mac</td><td>Scenario 1's, plus <code>setup-agent.sh</code> and two logins</td></tr>
+<tr><td>Shown live</td><td>12 of 12 green (issues #43 to #52)</td><td>12 of 12 green, run by Claude on the Target (issue #67, 2026-12-06)</td></tr>
+</tbody>
+</table>
+</div>
+<p class="soft" style="margin-top:14px">Rejected: Claude in a terminal inside the Desktop session with <code>CLICKTEST_TARGET=local</code>. It tests the working tree without a push, takes no lock and has no <code>restore</code>, so it would be a different flow, and closing the Remote Desktop window breaks it.</p>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>Set it up, or set it up again after the VM is deleted</h2>
+<div class="steps">
+<div>
+<h3>Scenario 1: the Target, used from the Mac</h3>
+<ol>
+<li>Create the VM once, from the Mac. The person-only steps are in <code>infra/azure/HUMAN-CHECKLIST.md</code>.
+<pre><code>az login
+TS_AUTHKEY=tskey-auth-... infra/azure/create-vm.sh</code></pre></li>
+<li>A recreated VM has a new host key. Remove the old one, or SSH refuses to connect:
+<pre><code>ssh-keygen -R vm-appqapoc-01</code></pre></li>
+<li>Each day: it shuts down at 18:00 UTC. Start it and check it:
+<pre><code>infra/azure/start-vm.sh vm-appqapoc-01 --check</code></pre></li>
+<li>Push, then run:
+<pre><code>export CLICKTEST_TARGET=ssh://agent@vm-appqapoc-01
+./clicktest run</code></pre></li>
+</ol>
+</div>
+<div>
+<h3>Scenario 2: the agent on the Target</h3>
+<ol>
+<li>Do scenario 1's steps 1 to 3.</li>
+<li>Install the tools, the localhost key and <code>CLICKTEST_TARGET</code>. Safe to run again:
+<pre><code>infra/azure/setup-agent.sh agent@vm-appqapoc-01</code></pre></li>
+<li>Log in, as a person. Open both links in the Mac's browser:
+<pre><code>ssh agent@vm-appqapoc-01
+gh auth login     # GitHub.com, HTTPS, web browser
+claude            # /login, wait for "Login successful", /exit</code></pre></li>
+<li>Run the script again. It clones into <code>C:\Source\&lt;owner&gt;\&lt;repo&gt;</code> and ends with <code>Ready.</code></li>
+<li>Work: <code>ssh agent@vm-appqapoc-01</code>, <code>cd C:\Source\phassle\App-QA-POC</code>, <code>claude</code>.</li>
+</ol>
+</div>
+</div>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>Traps found while setting up scenario 2</h2>
+<ul class="traps">
+<li><b>Scripts over SSH</b>The SSH shell is Windows PowerShell 5.1. Inline <code>-Command</code> breaks on quotes and <code>-Command -</code> runs line by line. Send <code>-EncodedCommand</code>.</li>
+<li><b>Empty arguments vanish</b>PowerShell 5.1 drops <code>-N ''</code>, so <code>ssh-keygen</code> makes no key. Use <code>Start-Process</code> with one argument string.</li>
+<li><b>Which ssh</b>Windows' own <code>ssh.exe</code> to localhost hung. Git Bash's <code>ssh</code> works, and it is the one <code>clicktest</code> and Claude's Bash tool use.</li>
+<li><b>Administrators' keys</b><code>agent</code> is an administrator, so <code>sshd</code> reads <code>C:\ProgramData\ssh\administrators_authorized_keys</code>, not <code>~/.ssh</code>.</li>
+<li><b>Two PATH entries</b>Neither installer adds <code>C:\Program Files\Git\bin</code> or <code>C:\Users\agent\.local\bin</code>. The script does.</li>
+<li><b>Check the Claude login</b>A login that looked done was not. <code>claude -p 'Reply with exactly: ok'</code> must answer <code>ok</code>.</li>
+</ul>
+<p class="foot">Sources in the repo: <code>infra/azure/README.md</code> ("Agent on the Target"), <code>docs/adr/0013-agent-on-the-target-over-ssh.md</code>, <code>learnings/2026-12-06-agent-on-the-target.md</code>, issue #67. Letting the Target pick up Specs by itself is parked in issue #68.</p>
+</div></section>
+
+</body>
+</html>

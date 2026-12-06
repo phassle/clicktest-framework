@@ -100,6 +100,8 @@ cd /c/Source/phassle/App-QA-POC
 ./clicktest run          # CLICKTEST_TARGET=ssh://agent@localhost is already set
 ```
 
+`docs/agent-setup.html` draws both setups side by side (the agent on the Mac, and the agent on the Target) and lists the steps for each; open it in a browser.
+
 Run it again after recreating the VM: every step checks first. Its install steps were proven by hand on 2026-12-06, and the script itself was run against the already set-up VM. The first run of the script on a fresh VM is still to be seen. Why each step is needed, and the traps found doing it, are in `learnings/2026-12-06-agent-on-the-target.md`.
 
 ## Leaving the machine with Remote Desktop
