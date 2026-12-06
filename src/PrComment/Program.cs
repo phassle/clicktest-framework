@@ -44,18 +44,30 @@ internal static class Program
 
         var client = new GitHubClient(options.Repo);
 
-        var pullRequest = client.GetPullRequest(options.PullRequestNumber);
-        var candidateIssueNumbers = pullRequest.ClosingIssueNumbers
-            .Concat(MentionedIssueNumbers(pullRequest.Title))
-            .Concat(MentionedIssueNumbers(pullRequest.Body))
-            .Distinct()
-            .OrderBy(n => n)
-            .ToList();
+        var candidateIssueNumbers = new List<int>();
+        if (options.SpecNumber is { } givenSpec)
+        {
+            candidateIssueNumbers.Add(givenSpec);
+        }
+        else
+        {
+            var pullRequest = client.GetPullRequest(options.PullRequestNumber!.Value);
+            candidateIssueNumbers = pullRequest.ClosingIssueNumbers
+                .Concat(MentionedIssueNumbers(pullRequest.Title))
+                .Concat(MentionedIssueNumbers(pullRequest.Body))
+                .Distinct()
+                .OrderBy(n => n)
+                .ToList();
+        }
 
         (int Number, string Body)? spec;
         try
         {
-            spec = FindSpec(client, candidateIssueNumbers);
+            // --spec names the Spec itself: read it directly, not through
+            // FindSpec, which tries a candidate's parent first.
+            spec = options.SpecNumber is { } named
+                ? (named, client.GetIssueBody(named))
+                : FindSpec(client, candidateIssueNumbers);
         }
         catch (GitHubApiFailureException ex)
         {
@@ -91,9 +103,30 @@ internal static class Program
         var testCategories = ReadClickTestCategories(options.ClickTestsDir);
 
         var matches = ScenarioMatcher.Match(scenarios, testResults, testCategories, category);
-        var comment = CommentRenderer.Render(specNumber, matches, options.EvidenceUrl);
 
-        client.UpsertPullRequestComment(options.PullRequestNumber, comment, CommentRenderer.MarkerFor(specNumber));
+        if (options.EvidenceDir is not null)
+        {
+            var pagePath = WriteEvidencePage(options, specNumber, matches);
+            Console.WriteLine($"Wrote the evidence page: {pagePath}");
+        }
+
+        if (options.PageOnly)
+        {
+            return matches.Any(m => m.Kind == ScenarioResultKind.Duplicate) ? 1 : 0;
+        }
+
+        Func<ScenarioMatch, string?>? screenshotUrl = null;
+        if (!string.IsNullOrEmpty(options.ScreenshotBaseUrl))
+        {
+            var baseUrl = options.ScreenshotBaseUrl.TrimEnd('/');
+            screenshotUrl = m => EvidencePageRenderer.ScreenshotFileName(m) is { } file
+                ? $"{baseUrl}/{Uri.EscapeDataString(file)}?raw=true"
+                : null;
+        }
+
+        var comment = CommentRenderer.Render(specNumber, matches, options.EvidenceUrl, screenshotUrl);
+
+        client.UpsertPullRequestComment(options.PullRequestNumber!.Value, comment, CommentRenderer.MarkerFor(specNumber));
 
         var duplicateCount = matches.Count(m => m.Kind == ScenarioResultKind.Duplicate);
         if (duplicateCount > 0)
@@ -104,6 +137,27 @@ internal static class Program
 
         Console.WriteLine($"Posted the Scenario-results comment on #{options.PullRequestNumber} for Spec #{specNumber}.");
         return 0;
+    }
+
+    /// <summary>
+    /// Writes <c>evidence.html</c> into the run's Evidence folder (issue #69),
+    /// with every screenshot the folder holds embedded as a data URI, so the
+    /// page is one file that opens anywhere: inside the downloaded artifact,
+    /// or in the caller's own checkout after an Inner loop run.
+    /// </summary>
+    private static string WriteEvidencePage(CliOptions options, int specNumber, IReadOnlyList<ScenarioMatch> matches)
+    {
+        var dir = options.EvidenceDir!;
+        var label = options.RunLabel ?? $"Evidence folder {Path.GetFileName(Path.GetFullPath(dir).TrimEnd(Path.DirectorySeparatorChar))}";
+        var page = EvidencePageRenderer.Render(new EvidencePageInfo(specNumber, label), matches, methodName =>
+        {
+            var path = Path.Combine(dir, methodName + ".png");
+            return File.Exists(path) ? "data:image/png;base64," + Convert.ToBase64String(File.ReadAllBytes(path)) : null;
+        });
+
+        var pagePath = Path.Combine(dir, "evidence.html");
+        File.WriteAllText(pagePath, page);
+        return pagePath;
     }
 
     /// <summary>

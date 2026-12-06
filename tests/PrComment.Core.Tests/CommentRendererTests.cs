@@ -75,8 +75,11 @@ public class CommentRendererTests
 
         var comment = CommentRenderer.Render(40, new[] { match }, evidenceUrl: "https://example.invalid/evidence");
 
-        Assert.That(comment, Does.Contain("No test"));
-        Assert.That(comment, Does.Not.Contain("https://example.invalid/evidence"));
+        // The comment's header points to the evidence page (issue #69); the
+        // Scenario's own row must still have no Evidence link.
+        var row = comment.Split('\n').Single(line => line.Contains("AS-1"));
+        Assert.That(row, Does.Contain("No test"));
+        Assert.That(row, Does.Not.Contain("https://example.invalid/evidence"));
     }
 
     [Test]
@@ -100,5 +103,52 @@ public class CommentRendererTests
 
         Assert.That(comment, Does.Contain("Passed"));
         Assert.That(comment, Does.Not.Contain("[Evidence]()"));
+    }
+
+    // Issue #69: each row shows its Scenario's screenshot, read from the pull
+    // request's evidence branch, and the comment points to the evidence page.
+
+    [Test]
+    public void A_scenario_with_a_screenshot_url_shows_the_screenshot_in_its_row()
+    {
+        var match = new ScenarioMatch(As1, ScenarioResultKind.Passed, new[] { "AS_1_Search_for_a_member" });
+
+        var comment = CommentRenderer.Render(40, new[] { match }, evidenceUrl: "https://example.invalid/evidence",
+            screenshotUrl: m => "https://example.invalid/shots/AS_1_Search_for_a_member.png");
+
+        Assert.That(comment, Does.Contain("<img src=\"https://example.invalid/shots/AS_1_Search_for_a_member.png\""));
+        Assert.That(comment, Does.Contain("[Evidence](https://example.invalid/evidence)"));
+    }
+
+    [Test]
+    public void A_scenario_with_no_test_gets_no_screenshot_even_when_urls_are_given()
+    {
+        var match = new ScenarioMatch(As1, ScenarioResultKind.NoTest, Array.Empty<string>());
+        var asked = 0;
+
+        var comment = CommentRenderer.Render(40, new[] { match }, evidenceUrl: null,
+            screenshotUrl: m => { asked++; return "https://example.invalid/x.png"; });
+
+        Assert.That(asked, Is.Zero);
+        Assert.That(comment, Does.Not.Contain("<img"));
+    }
+
+    [Test]
+    public void Without_screenshot_urls_no_row_has_an_image()
+    {
+        var match = new ScenarioMatch(As1, ScenarioResultKind.Passed, new[] { "AS_1_Search_for_a_member" });
+
+        var comment = CommentRenderer.Render(40, new[] { match }, evidenceUrl: "https://example.invalid/evidence");
+
+        Assert.That(comment, Does.Not.Contain("<img"));
+    }
+
+    [Test]
+    public void With_an_evidence_url_the_comment_points_to_the_evidence_page_in_the_artifact()
+    {
+        var comment = CommentRenderer.Render(40, Array.Empty<ScenarioMatch>(), evidenceUrl: "https://example.invalid/evidence");
+
+        Assert.That(comment, Does.Contain("evidence.html"));
+        Assert.That(comment, Does.Contain("https://example.invalid/evidence"));
     }
 }
