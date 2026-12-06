@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Click tests for TimeXtender Data Integration (TDI), Spec #77: the same
+       flow on a real app that is not ours. TDI is not built here: it is
+       built from its own repo on the Target, and TdiAppLocator finds the
+       .exe there. No ProjectReference to it, and none of its code in this
+       repo. -->
+
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Tdi.ClickTests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageReference Include="NUnit" Version="4.6.1" />
+    <PackageReference Include="NUnit3TestAdapter" Version="6.4.0" />
+    <PackageReference Include="FlaUI.Core" Version="5.0.0" />
+    <PackageReference Include="FlaUI.UIA3" Version="5.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The same Evidence folder and the same waits as the front desk
+         app's Click tests (the flaky click test policy), shared as source. -->
+    <Compile Include="..\FrontDesk.ClickTests\Shared\ClickTestEvidence.cs" Link="Shared\ClickTestEvidence.cs" />
+    <Compile Include="..\FrontDesk.ClickTests\Shared\ClickTestWait.cs" Link="Shared\ClickTestWait.cs" />
+  </ItemGroup>
+
+</Project>

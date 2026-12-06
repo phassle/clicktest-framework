@@ -218,6 +218,24 @@ assert_contains "$wrapper_rendered" "dotnet test '$RUN_CLICKTESTS_PROJECT'" \
 assert_not_contains "$wrapper_rendered" "dotnet test '$RUN_SLN_NAME'" \
   "run_wrapper.ps1's dotnet test does not target the whole solution"
 
+# --- Spec #77: another app's Click tests (TDI) run through the same Run
+# command. CLICKTEST_SOLUTION, CLICKTEST_PROJECT and CLICKTEST_FILTER name
+# what to build and test; unset, the front desk app's stay the default. ---
+
+assert_eq 'FrontDesk.sln' "$RUN_SLN_NAME" "the build defaults to FrontDesk.sln"
+assert_eq 'tests/FrontDesk.ClickTests/FrontDesk.ClickTests.csproj' "$RUN_CLICKTESTS_PROJECT" \
+  "the test step defaults to the front desk app's Click test project"
+assert_eq 'FullyQualifiedName~FrontDesk.ClickTests' "$RUN_TEST_FILTER" "the filter defaults to the front desk app's Click tests"
+
+overridden="$(
+  CLICKTEST_SOLUTION='tests/Tdi.ClickTests/Tdi.ClickTests.csproj' \
+  CLICKTEST_PROJECT='tests/Tdi.ClickTests/Tdi.ClickTests.csproj' \
+  CLICKTEST_FILTER='FullyQualifiedName~Tdi.ClickTests' \
+  bash -c 'source "$1/common.sh"; source "$1/check.sh"; source "$1/run.sh"; echo "$RUN_SLN_NAME|$RUN_CLICKTESTS_PROJECT|$RUN_TEST_FILTER"' _ "$CLICKTEST_LIB_DIR"
+)"
+assert_eq 'tests/Tdi.ClickTests/Tdi.ClickTests.csproj|tests/Tdi.ClickTests/Tdi.ClickTests.csproj|FullyQualifiedName~Tdi.ClickTests' \
+  "$overridden" "CLICKTEST_SOLUTION, CLICKTEST_PROJECT and CLICKTEST_FILTER override what is built and tested"
+
 # --- Ticket #50: the build step's own timeout. Before this ticket, a stuck
 # `dotnet restore`/`dotnet build` on the Target could hang a run forever --
 # unlike the test step, the build step had no timeout of its own (found

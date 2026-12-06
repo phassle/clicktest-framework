@@ -262,6 +262,8 @@ flowchart LR
 
 ## Try what exists
 
+The full setup, step by step (for a person or an agent), is [`docs/tutorial.md`](docs/tutorial.md): from an empty Mac to a Target in Azure, the Inner and Outer loops, the agent on the Target, and another app (TimeXtender Data Integration) as a worked example.
+
 Check that a Target can run Click tests:
 
 ```bash
@@ -300,6 +302,7 @@ dotnet test FrontDesk.sln
 | `infra/azure/` | Scripts that create a Target in Azure, with their own README |
 | `docs/adr/` | One record per decision, with the reason and the rejected options |
 | `docs/known-limitations.md` | What the demo does not prove |
+| `docs/tutorial.md` | The whole setup, step by step, with the expected result of each step |
 | `docs/adoption-guide.md` | How to set up the same thing for a different app |
 | `GLOSSARY.md` | The vocabulary |
 | `specs/` | Briefs for the Specs |
