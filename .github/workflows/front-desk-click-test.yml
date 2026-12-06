@@ -7,9 +7,12 @@ name: Front desk app click test
 # newer image is a deliberate pull request (ticket 25). Runs the same
 # `clicktest run --target local` the Inner loop's `ssh://` mode also runs
 # (docs/run-command.md), so the Outer loop and a developer's own machine
-# leave the same Evidence shape. Ticket 47 added the last two steps: they
-# post the Scenario-results comment on the pull request, from the Spec
-# behind it and the TRX report `clicktest run` just produced.
+# leave the same Evidence shape. Ticket 47 added the Scenario-results
+# comment on the pull request, from the Spec behind it and the TRX report
+# `clicktest run` just produced. Issue #69 added the evidence page (every
+# Scenario with its screenshot, in the artifact) and the screenshots in the
+# comment, read from the pull request's own `evidence-pr-<n>` branch, which
+# every push overwrites.
 
 on:
   pull_request:
@@ -20,25 +23,21 @@ on:
 
 permissions:
   contents: read
-  # Only the comment step needs these two (ticket 47); every other step
-  # above it only reads repo contents. Naming any scope here drops every
-  # unnamed one to none, not its usual implicit "read" -- found live while
-  # building this ticket: `issues: read` is required for `gh` to read the
-  # Spec and its tickets (plain issues, read through the Issues API) even
-  # though `pull-requests: write` already covers posting the comment itself
-  # (a pull request's comments are also Issues-API objects, but GitHub's
-  # token-permission check for writing them keys off pull-requests, not
-  # issues). GITHUB_TOKEN already drops to read-only on a fork's
-  # pull_request run regardless of this block, which is why that step also
-  # guards itself with an explicit `if:` below -- fork PRs are out of scope
-  # (see docs/adr/0008-pr-comment-per-scenario.md).
-  issues: read
-  pull-requests: write
 
 jobs:
   click-test:
     runs-on: windows-2025
     timeout-minutes: 15
+    # `issues: read` and `pull-requests: read` let PrComment find the Spec
+    # behind the pull request for the evidence page. Naming any scope drops
+    # every unnamed one to none (found live in ticket 47). This job builds
+    # and runs the pull request's code, so it gets no write scope at all.
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      artifact-url: ${{ steps.upload-evidence.outputs.artifact-url }}
 
     steps:
       - name: Check out the repo
@@ -62,6 +61,34 @@ jobs:
         shell: bash
         run: bash ./clicktest run --target local
 
+      # Issue #69: evidence.html in the run's Evidence folder, one section
+      # per Scenario with its Given/When/Then, result and screenshot
+      # (embedded), so it is one file inside the artifact. Runs when the
+      # Click tests failed too: a red Scenario's screenshot matters most.
+      - name: Write the evidence page
+        if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          trx="$(find evidence -maxdepth 2 -name 'test-results.trx' 2>/dev/null | head -n1 || true)"
+          if [[ -z "$trx" ]]; then
+            echo "No test report, so no evidence page (the build or the run did not get that far)."
+            exit 0
+          fi
+          run_dir="$(dirname "$trx")"
+          dotnet run --project src/PrComment/PrComment.csproj --configuration Release -- \
+            --repo "$REPO" \
+            --pr "$PR" \
+            --click-tests-dir tests/FrontDesk.ClickTests \
+            --trx "$trx" \
+            --evidence-dir "$run_dir" \
+            --run-label "Outer loop: $(basename "$run_dir") on the hosted runner, commit ${HEAD_SHA:0:7}" \
+            --page-only
+
       - name: Upload the Evidence
         id: upload-evidence
         if: always()
@@ -71,25 +98,111 @@ jobs:
           path: evidence
           if-no-files-found: warn
 
-      # Ticket 47: one comment per pull request, one row per Scenario of the
-      # Spec behind it (id, name, Given/When/Then, result, a link to the
-      # Evidence), found again and updated on every push. Runs even when the
-      # Click test step above failed (`if: always()`), so a red Scenario
-      # still gets its row and its Evidence link; skipped entirely for a
-      # fork's pull_request run (out of scope -- the forwarded GITHUB_TOKEN
-      # there cannot write a comment anyway) and for push/workflow_dispatch
-      # runs, which have no pull request to comment on.
-      - name: Comment the Scenario results on the pull request
-        if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+  # Issue #69: the screenshots on a branch of their own for this pull
+  # request, so the comment can show them. One fresh commit with no parent,
+  # force-pushed, so each push replaces the previous run's screenshots and
+  # nothing piles up; evidence-branch-cleanup.yml deletes the branch when
+  # the pull request closes. Its own job, so the only job holding
+  # `contents: write` never runs the pull request's code: it only copies
+  # PNG files out of the artifact.
+  evidence-branch:
+    needs: click-test
+    if: always() && needs.click-test.result != 'skipped' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      sha: ${{ steps.push.outputs.sha }}
+
+    steps:
+      - name: Download the Evidence
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: click-test-evidence
+          path: evidence
+
+      - name: Push the screenshots to evidence-pr-${{ github.event.pull_request.number }}
+        id: push
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          EVIDENCE_ARTIFACT_URL: ${{ steps.upload-evidence.outputs.artifact-url }}
+          BRANCH: evidence-pr-${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          mkdir shots
+          find evidence -maxdepth 2 -name '*.png' -exec cp {} shots/ \; 2>/dev/null || true
+          if [[ -z "$(ls -A shots)" ]]; then
+            echo "No screenshots in the Evidence; nothing to push."
+            exit 0
+          fi
+          cd shots
+          git init -q -b "$BRANCH"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -q -m "Click test screenshots for #$PR, run $GITHUB_RUN_ID"
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "HEAD:refs/heads/$BRANCH"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "Pushed $(find . -maxdepth 1 -name '*.png' | wc -l) screenshots to $BRANCH."
+
+  # Ticket 47: one comment per pull request, one row per Scenario of the
+  # Spec behind it (id, name, Given/When/Then, result, a link to the
+  # Evidence), found again and updated on every push. Issue #69 adds each
+  # Scenario's screenshot, read from the evidence branch at the exact commit
+  # just pushed (so an older cached image is never shown), and a pointer to
+  # evidence.html. Runs even when the Click tests failed, so a red Scenario
+  # still gets its row; skipped for a fork's pull_request run (out of scope,
+  # see docs/adr/0008-pr-comment-per-scenario.md) and for
+  # push/workflow_dispatch runs, which have no pull request to comment on.
+  comment:
+    needs: [click-test, evidence-branch]
+    if: always() && needs.click-test.result != 'skipped' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # `issues: read` is needed for gh to read the Spec and its tickets even
+    # though `pull-requests: write` covers posting the comment (ticket 47).
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: write
+
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Download the Evidence
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: click-test-evidence
+          path: evidence
+
+      - name: Comment the Scenario results on the pull request
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVIDENCE_ARTIFACT_URL: ${{ needs.click-test.outputs.artifact-url }}
+          SHOTS_SHA: ${{ needs.evidence-branch.outputs.sha }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
         run: |
           trx="$(find evidence -maxdepth 2 -name 'test-results.trx' 2>/dev/null | head -n1 || true)"
+          shots=()
+          if [[ -n "${SHOTS_SHA:-}" ]]; then
+            shots=(--screenshot-base-url "https://github.com/${REPO}/blob/${SHOTS_SHA}")
+          fi
           dotnet run --project src/PrComment/PrComment.csproj --configuration Release -- \
-            --repo "${{ github.repository }}" \
-            --pr "${{ github.event.pull_request.number }}" \
+            --repo "$REPO" \
+            --pr "$PR" \
             --click-tests-dir tests/FrontDesk.ClickTests \
             --trx "${trx:-}" \
-            --evidence-url "${EVIDENCE_ARTIFACT_URL:-}"
+            --evidence-url "${EVIDENCE_ARTIFACT_URL:-}" \
+            "${shots[@]}"
