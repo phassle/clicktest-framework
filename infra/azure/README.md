@@ -1,5 +1,7 @@
 # Azure Target
 
+The whole setup, step by step, from an empty Mac to evidence on a pull request: [`docs/tutorial.md`](../../docs/tutorial.md).
+
 Scripts that create a Windows machine in Azure meeting the **Target** contract
 (GLOSSARY.md): a Desktop session, reachable at an SSH address, with .NET and
 git installed. See the Spec (issue #40, "The Target") for the full contract,
@@ -79,6 +81,8 @@ working Target from nothing.
 | `servers.txt` | The servers `start-vm.sh` knows: name, resource group, SSH user, SSH host. A new server is one more line. |
 | `bootstrap.ps1` | Installs OpenSSH, .NET and git, joins Tailscale (if a key is given), turns on auto-logon, turns off screen lock/screen saver/sleep, and restricts Remote Desktop to the same source as SSH. |
 | `setup-agent.sh`, `setup-agent.ps1` | Makes the Target a machine the coding agent works on: gh, Node.js, Claude Code, Git Bash on PATH, an SSH key for `agent@localhost`, `CLICKTEST_TARGET`, and the clones under `C:\Source`. Idempotent. See "Agent on the Target". |
+| `set-resolution.sh`, `set-resolution.ps1` | Sets the Desktop session's screen size (default 1280x1024) from inside the session, through a one-off scheduled task. |
+| `run-on-target.sh` | Runs a PowerShell script file on the Target over SSH, sent as `-EncodedCommand`. |
 | `lib/reject-open-ssh-source.sh` | The check that refuses an SSH source meaning the whole internet; unit-tested in `tests/azure/`. |
 
 ## Agent on the Target
