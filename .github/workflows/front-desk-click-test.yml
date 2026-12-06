@@ -133,7 +133,10 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: |
           mkdir shots
-          find evidence -maxdepth 2 -name '*.png' -exec cp {} shots/ \; 2>/dev/null || true
+          # Any depth: in local mode the screenshots sit only in the test
+          # framework's attachment folders (found live on PR #70). Each
+          # name is a test's method name, unique within a run.
+          find evidence -name '*.png' -exec cp {} shots/ \; 2>/dev/null || true
           if [[ -z "$(ls -A shots)" ]]; then
             echo "No screenshots in the Evidence; nothing to push."
             exit 0

@@ -149,10 +149,11 @@ internal static class Program
     {
         var dir = options.EvidenceDir!;
         var label = options.RunLabel ?? $"Evidence folder {Path.GetFileName(Path.GetFullPath(dir).TrimEnd(Path.DirectorySeparatorChar))}";
+        var files = Directory.EnumerateFiles(dir, "*.png", SearchOption.AllDirectories).ToList();
         var page = EvidencePageRenderer.Render(new EvidencePageInfo(specNumber, label), matches, methodName =>
         {
-            var path = Path.Combine(dir, methodName + ".png");
-            return File.Exists(path) ? "data:image/png;base64," + Convert.ToBase64String(File.ReadAllBytes(path)) : null;
+            var path = EvidenceFiles.FindScreenshot(files, methodName);
+            return path is null ? null : "data:image/png;base64," + Convert.ToBase64String(File.ReadAllBytes(path));
         });
 
         var pagePath = Path.Combine(dir, "evidence.html");
