@@ -37,7 +37,7 @@ public class EvidencePageRendererTests
         var page = EvidencePageRenderer.Render(Info, Array.Empty<ScenarioMatch>(), NoScreenshots);
 
         Assert.That(page, Does.StartWith("<!DOCTYPE html>"));
-        Assert.That(page, Does.Contain("Spec #40"));
+        Assert.That(page, Does.Contain("<h1>Acceptance Scenarios (BDD) for Spec #40</h1>"));
         Assert.That(page, Does.Contain("Run 20261206T204012Z-032ee76-0ge5"));
     }
 

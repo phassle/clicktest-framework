@@ -29,6 +29,14 @@ public class CommentRendererTests
     }
 
     [Test]
+    public void The_heading_names_the_acceptance_Scenarios_of_the_Spec()
+    {
+        var comment = CommentRenderer.Render(40, Array.Empty<ScenarioMatch>(), evidenceUrl: null);
+
+        Assert.That(comment, Does.Contain("### Acceptance Scenarios (BDD) for Spec #40"));
+    }
+
+    [Test]
     public void Two_renders_for_the_same_Spec_carry_the_same_marker()
     {
         // This is what lets the GitHub glue find and update its own earlier

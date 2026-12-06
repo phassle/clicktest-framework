@@ -29,7 +29,7 @@ public static class CommentRenderer
     {
         var builder = new StringBuilder();
         builder.AppendLine(MarkerFor(specNumber));
-        builder.AppendLine($"### Click test results for Spec #{specNumber}");
+        builder.AppendLine($"### Acceptance Scenarios (BDD) for Spec #{specNumber}");
         builder.AppendLine();
 
         if (!string.IsNullOrEmpty(evidenceUrl))

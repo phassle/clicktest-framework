@@ -29,7 +29,7 @@ public static class EvidencePageRenderer
     public static string Render(EvidencePageInfo info, IReadOnlyList<ScenarioMatch> matches, Func<string, string?> screenshotSource)
     {
         var passed = matches.Count(m => m.Kind == ScenarioResultKind.Passed);
-        var title = $"Evidence for Spec #{info.SpecNumber}";
+        var title = $"Acceptance Scenarios (BDD) for Spec #{info.SpecNumber}";
 
         var html = new StringBuilder();
         html.AppendLine("<!DOCTYPE html>");
