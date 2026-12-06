@@ -83,7 +83,7 @@ The test project writes the per-test files itself (`tests/FrontDesk.ClickTests/S
 
 **In practice, the screenshot and the tree dump can also show up a second time, nested.** vstest's own TRX attachment handling (`TestContext.AddTestAttachment`) sometimes relocates the file it is handed into its own results-directory attachment folder (observed live on the hosted runner while building ticket #45; not always, and not reproduced the same way twice against the Target). `clicktest run` never discards whatever lands there: both modes copy that folder back under `evidence/<run-id>/` as well, so the files named above are always present, sometimes alongside a `<machine-name>_<run-id>/In/<guid>/...` folder holding a second copy of the same screenshot or tree dump. Harmless, just not perfectly flat; see `docs/known-limitations.md`.
 
-## Another app's Click tests (Spec #77)
+## Another app's Click tests
 
 By default `clicktest run` builds `FrontDesk.sln` and runs `tests/FrontDesk.ClickTests`. Three environment variables point it at another app's Click tests:
 
@@ -93,12 +93,12 @@ By default `clicktest run` builds `FrontDesk.sln` and runs `tests/FrontDesk.Clic
 | `CLICKTEST_PROJECT` | the Click test project the test step runs | `tests/FrontDesk.ClickTests/FrontDesk.ClickTests.csproj` |
 | `CLICKTEST_FILTER` | the `dotnet test --filter` | `FullyQualifiedName~FrontDesk.ClickTests` |
 
-TimeXtender Data Integration's Click tests, against TDI built by hand on the Target (`learnings/2026-12-06-tdi-build-on-the-target.md`):
+For example, an app built from its own repo on the Target, with its Click tests in `tests/Other.ClickTests` (see `docs/tutorial.md`, Part 7):
 
 ```bash
-CLICKTEST_SOLUTION=tests/Tdi.ClickTests/Tdi.ClickTests.csproj \
-CLICKTEST_PROJECT=tests/Tdi.ClickTests/Tdi.ClickTests.csproj \
-CLICKTEST_FILTER='FullyQualifiedName~Tdi.ClickTests' \
+CLICKTEST_SOLUTION=tests/Other.ClickTests/Other.ClickTests.csproj \
+CLICKTEST_PROJECT=tests/Other.ClickTests/Other.ClickTests.csproj \
+CLICKTEST_FILTER='FullyQualifiedName~Other.ClickTests' \
 ./clicktest run --target ssh://agent@vm-appqapoc-01
 ```
 

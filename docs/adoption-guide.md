@@ -211,7 +211,7 @@ What remains after this demo, each linked to [Spec #40](https://github.com/phass
 | New: swap the front desk fixture for beefcake's real seed | The fixture is a mock, not beefcake's own seed (no read access to `Monterro-External/beefcake-platform` when it was built) — see [ADR 0005](adr/0005-front-desk-data-source-and-ui-framework.md) and `fixtures/front-desk/NOTE.md` |
 | New: `PrComment`'s `FindSpec` should keep trying candidates | A pull request body that mentions an unrelated issue earlier in sort order than the real ticket makes the PR comment script fail outright instead of finding the right Spec — measured live on PR #59, not fixed; see `docs/known-limitations.md` |
 
-The next real app this approach is likely to be adopted for is TimeXtender. Its repo was
+The next real app this approach is likely to be adopted for was not yet chosen. Its repo was
 not available to read while writing this guide, so this guide makes no claim about its
 tech stack, its data access, or how well its UI exposes itself to UI Automation — treat
 every choice above as a starting point to re-measure, not an assumption that carries over.
