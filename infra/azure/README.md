@@ -44,7 +44,11 @@ and whether the Desktop session, .NET and git are in place. See the root
 
 ## Start and stop
 
-A stopped (deallocated) machine only costs its disk, not compute:
+A stopped (deallocated) machine only costs its disk, not compute. To start
+it and wait until it answers on SSH, run
+`infra/azure/start-vm.sh vm-appqapoc-01` (add `--check` to run the
+Readiness check too; `--list` shows every server in `servers.txt` and its
+state); it leaves a running machine alone. By hand:
 
 ```sh
 az vm start      --subscription "$SUBSCRIPTION" -g rg-appqapoc -n vm-appqapoc-01
@@ -71,6 +75,8 @@ working Target from nothing.
 | File | What it does |
 |---|---|
 | `create-vm.sh` | Creates the resource group and the machine, then runs `bootstrap.ps1` on it via `az vm run-command`. |
+| `start-vm.sh` | Starts a server from `servers.txt` if it is stopped and waits until it answers on SSH; unit-tested in `tests/azure/`. |
+| `servers.txt` | The servers `start-vm.sh` knows: name, resource group, SSH user, SSH host. A new server is one more line. |
 | `bootstrap.ps1` | Installs OpenSSH, .NET and git, joins Tailscale (if a key is given), turns on auto-logon, turns off screen lock/screen saver/sleep, and restricts Remote Desktop to the same source as SSH. |
 | `lib/reject-open-ssh-source.sh` | The check that refuses an SSH source meaning the whole internet; unit-tested in `tests/azure/`. |
 
