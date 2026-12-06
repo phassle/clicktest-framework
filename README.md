@@ -4,7 +4,7 @@ A working demo of how an AI coding agent can test a Windows desktop app (.exe) f
 
 The demo takes one feature from a written requirement to a merged pull request. Along the way the agent verifies its own work against the running app, and a reviewer sees the result per requirement.
 
-> **Status: under construction.** The table under [What works today](#what-works-today) says which parts are built. Everything else on this page describes how it will work when [Spec #40](https://github.com/phassle/App-QA-POC/issues/40) is done.
+> **Status:** [Spec #40](https://github.com/phassle/App-QA-POC/issues/40) is done: the front desk app goes from a Spec to a green pull request, with both loops working. Later work (the agent on the Target, the evidence page, a real app) is listed under [What works today](#what-works-today). To set it all up yourself, follow [`docs/tutorial.md`](docs/tutorial.md).
 
 ## The problem
 
@@ -159,7 +159,7 @@ flowchart LR
 
 ## What the reviewer sees
 
-On each pull request, one comment shows the result per Scenario. It is updated on every push.
+On each pull request, one comment, **Acceptance Scenarios (BDD) for Spec #&lt;n&gt;**, shows the result per Scenario with its screenshot. It is updated on every push. The same Scenarios, each beside its screenshot, are on one page, `evidence.html`, in the run's Evidence artifact ([#69](https://github.com/phassle/App-QA-POC/issues/69)).
 
 | Scenario | Given / When / Then | Result | Evidence |
 |---|---|---|---|
@@ -219,24 +219,28 @@ A **trivial app** stood in before it: one button that changes a label, used to p
 
 ## What works today
 
-Last updated 3 December 2026.
+Last updated 6 December 2026.
 
 | Step | Ticket | State |
 |---|---|---|
 | Trivial app with one Click test, green on the hosted runner | [#41](https://github.com/phassle/App-QA-POC/issues/41) | Done, then retired by #46 once the front desk app replaced it |
-| An Azure Target that passes the Readiness check | [#42](https://github.com/phassle/App-QA-POC/issues/42) | The machine exists and passes. Three checks remain |
+| An Azure Target that passes the Readiness check | [#42](https://github.com/phassle/App-QA-POC/issues/42) | Done. `vm-appqapoc-01` passes; its screen is 1280x1024 (`infra/azure/set-resolution.sh`) |
 | `clicktest run` over SSH | [#43](https://github.com/phassle/App-QA-POC/issues/43) | Done. Green from a Mac against the Target |
 | Restore command, and leaving Remote Desktop safely | [#44](https://github.com/phassle/App-QA-POC/issues/44) | Done. Shown live: a disconnected session is restored by a reboot, because `tscon` over SSH does not reconnect it. See [ADR 0003](docs/adr/0003-run-over-ssh.md) |
 | A deliberate bug turns both loops red | [#45](https://github.com/phassle/App-QA-POC/issues/45) | Done. `clicktest run --target local` built; both loops demonstrated red, then green |
 | Front desk app: search for a member | [#46](https://github.com/phassle/App-QA-POC/issues/46) | Done. Four Click tests (AS-1, AS-4, AS-5, AS-6), fixture is a mock (see known limitations) |
-| Pull request comment per Scenario | [#47](https://github.com/phassle/App-QA-POC/issues/47) | Not started |
-| Explore scripts and the `click-test` skill | [#48](https://github.com/phassle/App-QA-POC/issues/48) | Not started |
-| Subscription status, built by an agent alone | [#49](https://github.com/phassle/App-QA-POC/issues/49) | Not started |
+| Pull request comment per Scenario | [#47](https://github.com/phassle/App-QA-POC/issues/47) | Done. See [ADR 0008](docs/adr/0008-pr-comment-per-scenario.md) |
+| Explore scripts and the `click-test` skill | [#48](https://github.com/phassle/App-QA-POC/issues/48) | Done |
+| Subscription status, built by an agent alone | [#49](https://github.com/phassle/App-QA-POC/issues/49) | Done |
 | Several agents on one Target: the queue | [#50](https://github.com/phassle/App-QA-POC/issues/50) | Done. Lock, wait/stale-takeover, per-run-folder cleanup and `restore`'s refusal built; two simultaneous runs (one building while the other tests) demonstrated live, see [ADR 0007](docs/adr/0007-queue-lock-and-isolation.md) |
 | `spec-to-scenarios` fits a desktop Spec | [#51](https://github.com/phassle/App-QA-POC/issues/51) | Done |
-| Check in a member, and the demo steps | [#52](https://github.com/phassle/App-QA-POC/issues/52) | Done. Four Click tests (AS-3, AS-10, AS-11, AS-12), green on the real Target; a second deliberate-bug branch and pull request kept open as the counter-example; see [ADR 0011](docs/adr/0011-check-in-and-demo-wrap-up.md) and `docs/demo-steps.md` |
+| Check in a member, and the demo steps | [#52](https://github.com/phassle/App-QA-POC/issues/52) | Done. Four Click tests (AS-3, AS-10, AS-11, AS-12), green on the real Target; a second deliberate-bug pull request ([#61](https://github.com/phassle/App-QA-POC/pull/61)) showed the counter-example and is now closed; see [ADR 0011](docs/adr/0011-check-in-and-demo-wrap-up.md) and `docs/demo-steps.md` |
 | Adoption guide and known limitations | [#53](https://github.com/phassle/App-QA-POC/issues/53) | Done. `docs/adoption-guide.md`, the choices table and [ADR 0012](docs/adr/0012-adoption-guide-and-follow-ups.md); follow-ups [#62](https://github.com/phassle/App-QA-POC/issues/62)/[#63](https://github.com/phassle/App-QA-POC/issues/63) opened, parked issues [#15](https://github.com/phassle/App-QA-POC/issues/15)-[#18](https://github.com/phassle/App-QA-POC/issues/18) commented and left open |
 | The coding agent on the Target (discovery) | [#67](https://github.com/phassle/App-QA-POC/issues/67) | Shown live: Claude Code on the Target ran `clicktest run` against `ssh://agent@localhost`, 12 of 12 green. Setup is `infra/azure/setup-agent.sh`; see [ADR 0013](docs/adr/0013-agent-on-the-target-over-ssh.md) |
+| Evidence page per pull request | [#69](https://github.com/phassle/App-QA-POC/issues/69) | Done. `evidence.html` in the artifact, screenshots in the comment from the branch `evidence-pr-<n>`, deleted when the pull request closes; see [ADR 0014](docs/adr/0014-evidence-page-and-evidence-branch.md) |
+| A real app: TimeXtender Data Integration (experiment) | [#77](https://github.com/phassle/App-QA-POC/issues/77) | Its Sign In dialog: 4 of 4 Click tests green in the Inner loop, Outer loop faked from the Mac ([#80](https://github.com/phassle/App-QA-POC/pull/80)). Built from its own repo on the Target, none of its code here; past the sign-in waits for a test account. See `learnings/2026-12-06-tdi-build-on-the-target.md` |
+| The Target picks up Specs by itself | [#68](https://github.com/phassle/App-QA-POC/issues/68) | Parked |
+| Freehand instead of Claude Code, in a container | [#78](https://github.com/phassle/App-QA-POC/issues/78), [#79](https://github.com/phassle/App-QA-POC/issues/79) | Discovery, not started |
 
 The order the tickets depend on each other:
 
@@ -295,6 +299,7 @@ dotnet test FrontDesk.sln
 | `src/FrontDesk.Core/` | Its logic: the clock, the fixture data reader, member search -- a plain `net8.0` project, so `dotnet test` runs on a Mac |
 | `tests/FrontDesk.Core.Tests/` | Unit tests for that logic (TDD) |
 | `tests/FrontDesk.ClickTests/` | The Click tests, the page objects and the shared base class/wait helper/Evidence capture |
+| `tests/Tdi.ClickTests/` | Click tests for a real app, TimeXtender Data Integration's Sign In dialog (Spec #77); the app itself is built on the Target |
 | `tests/FrontDesk.UnitTests/` | The test that checks every form's controls' `AutomationId` names |
 | `fixtures/front-desk/` | The checked-in fixture database, its build script, and the note on why it is a mock |
 | `tests/clicktest/`, `tests/azure/`, `tests/fixtures/` | Tests for the scripts and the fixture |
@@ -302,6 +307,8 @@ dotnet test FrontDesk.sln
 | `infra/azure/` | Scripts that create a Target in Azure, with their own README |
 | `docs/adr/` | One record per decision, with the reason and the rejected options |
 | `docs/known-limitations.md` | What the demo does not prove |
+| `docs/research/` | Research notes behind the decisions |
+| `learnings/` | What setting things up taught us, and the traps, so it can be redone |
 | `docs/tutorial.md` | The whole setup, step by step, with the expected result of each step |
 | `docs/adoption-guide.md` | How to set up the same thing for a different app |
 | `GLOSSARY.md` | The vocabulary |
@@ -310,6 +317,6 @@ dotnet test FrontDesk.sln
 ## What this demo is not
 
 - Not a finished framework. It has to work for the demo app only.
-- Not tested against real company apps.
+- Tested against one real company app only as far as its Sign In dialog ([#77](https://github.com/phassle/App-QA-POC/issues/77)).
 - No video of a run. The screenshot and the UI tree dump are the Evidence.
 - The two loops run on different Windows versions (Windows 11 in the Inner loop, Windows Server 2025 in the Outer loop). That risk is accepted and listed in [docs/known-limitations.md](docs/known-limitations.md).
