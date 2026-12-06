@@ -41,8 +41,12 @@ readonly RUN_REMOTE_BASE_DIR='C:/clicktest/runs'
 # line in its output. build_timed_out (below) checks both.
 readonly RUN_BUILD_TIMEOUT_EXIT_CODE=124
 readonly RUN_BUILD_TIMEOUT_MARKER='CLICKTEST_BUILD_TIMED_OUT'
-readonly RUN_SLN_NAME='FrontDesk.sln'
-readonly RUN_TEST_FILTER='FullyQualifiedName~FrontDesk.ClickTests'
+# Spec #77: another app's Click tests run through the same Run command.
+# CLICKTEST_SOLUTION (what the build step restores and builds: a .sln or a
+# single .csproj), CLICKTEST_PROJECT and CLICKTEST_FILTER override these
+# three; unset, the front desk app's are the default.
+readonly RUN_SLN_NAME="${CLICKTEST_SOLUTION:-FrontDesk.sln}"
+readonly RUN_TEST_FILTER="${CLICKTEST_FILTER:-FullyQualifiedName~FrontDesk.ClickTests}"
 # The test step runs this one project directly, not RUN_SLN_NAME (ticket 47,
 # found live): a solution-level `dotnet test` runs every test project in the
 # solution as its own sequential vstest invocation, and every one of them
@@ -52,7 +56,7 @@ readonly RUN_TEST_FILTER='FullyQualifiedName~FrontDesk.ClickTests'
 # that a non-issue: there is only ever one vstest invocation, one TRX. The
 # build step still restores/builds RUN_SLN_NAME, since this project's
 # ProjectReference to FrontDesk needs the solution-wide restore.
-readonly RUN_CLICKTESTS_PROJECT='tests/FrontDesk.ClickTests/FrontDesk.ClickTests.csproj'
+readonly RUN_CLICKTESTS_PROJECT="${CLICKTEST_PROJECT:-tests/FrontDesk.ClickTests/FrontDesk.ClickTests.csproj}"
 
 # generate_run_id COMMIT_SHORT_SHA [TIMESTAMP] [RANDOM_SUFFIX]
 # The run id (Spec, "The Run command": "the UTC start time, the short commit

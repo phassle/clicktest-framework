@@ -1,6 +1,6 @@
 # A real app on the Target: building TimeXtender Data Integration (2026-12-06)
 
-The first try of the same flow on an app that is not ours: TimeXtender Data Integration (TDI), a large WinForms app (`DataManager.sln`, 71 projects, 70 of them `net48`). Goal: build it from source on the Target `vm-appqapoc-01`, start it in the Desktop session, and see whether Click tests can drive it. Result: it builds and starts; without a login only its Sign In dialog can be tested. The Scenarios for that dialog are in [`experiments/tdi/sign-in.feature`](../experiments/tdi/sign-in.feature).
+The first try of the same flow on an app that is not ours: TimeXtender Data Integration (TDI), a large WinForms app (`DataManager.sln`, 71 projects, 70 of them `net48`). Goal: build it from source on the Target `vm-appqapoc-01`, start it in the Desktop session, and see whether Click tests can drive it. Result: it builds and starts; without a login only its Sign In dialog can be tested. The Scenarios for that dialog are in Spec #77, and their Click tests in `tests/Tdi.ClickTests`.
 
 **Their code stays theirs.** Nothing from the TDI repo is copied into this repo, and nothing is pushed to theirs.
 
