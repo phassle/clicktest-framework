@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Plain net8.0, not net8.0-windows: the logic behind the forms (clock,
+         data access, search) is built with TDD as unit tests that need no
+         Desktop session (Spec 40, "The app's logic behind the forms"), so
+         this project (and its test project) must build and run on a Mac. -->
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>FrontDesk.Core</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Reads beefcake's SQLite file directly, with plain SQL and no ORM
+         (Spec 40, "The front desk app"; ticket 28). Microsoft.Data.Sqlite is
+         a thin ADO.NET driver, not an ORM, and its native SQLite engine is
+         bundled per platform, so it restores and runs on macOS, Linux and
+         Windows alike. -->
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.10" />
+  </ItemGroup>
+
+</Project>

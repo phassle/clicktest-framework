@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+# clicktest: the Run command (Spec issue #40, "The Run command"; tickets #42,
+# #43, #44, #45, #50). The caller's side is bash; the steps on the Target are
+# PowerShell, under lib/clicktest/. `check`, `run` (both `local` and
+# `ssh://` modes) and `restore` are all implemented, with the queue/lock
+# across several agents on one Target (ticket #50) in lib/clicktest/lock.sh.
+set -uo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export CLICKTEST_LIB_DIR="$here/lib/clicktest"
+# shellcheck source=lib/clicktest/common.sh
+source "$CLICKTEST_LIB_DIR/common.sh"
+# shellcheck source=lib/clicktest/check.sh
+source "$CLICKTEST_LIB_DIR/check.sh"
+# shellcheck source=lib/clicktest/run.sh
+source "$CLICKTEST_LIB_DIR/run.sh"
+# shellcheck source=lib/clicktest/lock.sh
+source "$CLICKTEST_LIB_DIR/lock.sh"
+# shellcheck source=lib/clicktest/restore.sh
+source "$CLICKTEST_LIB_DIR/restore.sh"
+
+usage() {
+  cat <<'EOF' >&2
+Usage: clicktest <check|run|restore> [--target <local|ssh://user@host[:port]>]
+                 [--timeout <seconds>] [--wait <minutes>] [--force]
+
+Subcommands:
+  check     The Readiness check: read-only, reports whether the Target can
+            run Click tests.
+  run       Builds the code and runs the Click tests. In ssh:// mode, the
+            caller's pushed commit is built on the Target. In local mode,
+            the caller's own checkout is built and tested in place
+            (uncommitted changes included), with no scheduled task and no
+            lock. In ssh:// mode, a busy Target (another run's test step in
+            progress) is queued: see --wait.
+  restore   Moves a Desktop session to the console, re-runs the Readiness
+            check, and reboots the Target only if it still fails. ssh://
+            only: a local session has no Remote Desktop session to restore.
+            Refuses while a live lock is held, naming the holder: see
+            --force.
+
+The Target comes from --target, falling back to the CLICKTEST_TARGET
+environment variable. There is no default and no configuration file.
+
+--timeout is only used by 'run': the whole-run limit in seconds, 600 (10
+minutes) by default.
+
+--wait is only used by 'run' in ssh:// mode: how long, in minutes, to wait
+for a busy Target before giving up with exit 6, 15 minutes by default. local
+mode takes no lock, so --wait has no effect there.
+
+--force is only used by 'restore': overrides its refusal to act while a live
+lock is held. An agent should never pass --force on its own.
+EOF
+}
+
+main() {
+  if [[ $# -eq 0 ]]; then
+    echo "No subcommand given." >&2
+    usage
+    exit 5
+  fi
+
+  local subcommand="$1"
+  shift
+
+  local target_flag="" timeout_flag="" wait_flag="" force_flag="false"
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --target)
+        if [[ $# -lt 2 ]]; then
+          echo "--target needs a value: 'local' or 'ssh://user@host[:port]'." >&2
+          exit 5
+        fi
+        target_flag="$2"
+        shift 2
+        ;;
+      --timeout)
+        if [[ $# -lt 2 ]]; then
+          echo "--timeout needs a value: a positive whole number of seconds." >&2
+          exit 5
+        fi
+        timeout_flag="$2"
+        shift 2
+        ;;
+      --wait)
+        if [[ $# -lt 2 ]]; then
+          echo "--wait needs a value: a positive whole number of minutes." >&2
+          exit 5
+        fi
+        wait_flag="$2"
+        shift 2
+        ;;
+      --force)
+        force_flag="true"
+        shift
+        ;;
+      -h|--help)
+        usage
+        exit 0
+        ;;
+      *)
+        echo "Unknown option: $1" >&2
+        usage
+        exit 5
+        ;;
+    esac
+  done
+
+  case "$subcommand" in
+    check)
+      cmd_check "$target_flag"
+      ;;
+    run)
+      cmd_run "$target_flag" "$timeout_flag" "$wait_flag"
+      ;;
+    restore)
+      cmd_restore "$target_flag" "$force_flag"
+      ;;
+    *)
+      echo "Unknown subcommand: $subcommand" >&2
+      usage
+      exit 5
+      ;;
+  esac
+}
+
+main "$@"
