@@ -7,7 +7,7 @@ do not have [read access to `Monterro-External/beefcake-platform`], stop and
 ask for the database file; do not invent a schema." This agent run has no
 such access, and the user's decision (2026-12-02) was to proceed with a mock
 rather than stop: build a schema modelled on the existing research note
-(`docs/research/beefcake-platform.md`, branch `research/beefcake-platform`,
+(`docs/research/beefcake-platform.md`,
 read at beefcake commit `4e1c458a748ba1548488a76ebb6ace1ac068e41d`), covering
 only the tables the three front desk features need, with the five-member
 cast from the Spec plus a few extra members so search has something to

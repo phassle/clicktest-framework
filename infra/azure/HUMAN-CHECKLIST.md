@@ -26,8 +26,8 @@ Ask whoever administers your organization's Microsoft licensing: does the
 organization hold one of Microsoft 365 E3/E5, Windows Enterprise E3/E5 or
 Windows VDA E3/E5, assigned per-user to someone accountable for this Azure
 subscription? (Not a per-device licence, and not "we have some Microsoft 365
-licenses somewhere" — see `docs/research/windows-licence.md` on branch
-`research/windows-licence` for exactly what qualifies and why.)
+licenses somewhere" — see `docs/research/windows-licence.md`
+for exactly what qualifies and why.)
 
 - **If yes:** you may set `WINDOWS11_LICENSE_CONFIRMED=true` in step 4 below,
   to get Windows 11 Enterprise.
