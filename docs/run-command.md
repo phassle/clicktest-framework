@@ -78,7 +78,7 @@ Several agents can point `clicktest run` at one Target. Only the test step is se
 3. Reboot the Target. Auto-logon brings the Desktop session back.
 4. Wait for SSH to go away (at most 2 minutes), then run the Readiness check every 15 seconds until it passes, up to `--wait` minutes (default 10).
 
-On the Azure Target, a reboot took 51 seconds from the command to a passing Readiness check, and the screen resolution survived it.
+On the Azure Target, with its Desktop session disconnected, the reboot took 51 seconds from the command to a passing Readiness check, and the screen resolution survived it.
 
 | Code | Meaning |
 |---|---|
