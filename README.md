@@ -212,7 +212,7 @@ Last updated 7 December 2026.
 | Explore and the `click-test` skill | An agent built a feature from the Scenario text alone, with no MCP server | [ADR 0009](docs/adr/0009-click-test-pattern-and-explore-scripts.md), [ADR 0010](docs/adr/0010-mcp-server-verdict-and-subscription-status-build.md) |
 | The coding agent on the Target | Claude Code on the Target ran the Click tests against `ssh://agent@localhost`, 12 of 12 green | [ADR 0013](docs/adr/0013-agent-on-the-target-over-ssh.md) |
 | The setup skill | `setup-clicktest` and its read-only doctor walk a person and an agent from nothing to a green run | [the skill](.agents/skills/setup-clicktest/SKILL.md) |
-| Another app | `clicktest.config` names what is built and tested. Tried on a real WinForms app built on the Target; its code, tests and notes are kept outside this repo. The route for your own app in your own repo is written down but not yet run end to end | [tutorial, Parts 7 and 8](docs/tutorial.md#part-7-your-own-app-in-your-own-repo) |
+| Another app | `tools/install.sh` takes the framework into another repo in one command. A small WinForms app in an empty repo of its own, installed this way, went green in both loops with the Scenario comment. Also tried on a real WinForms app built on the Target; its code, tests and notes are kept outside this repo | [tutorial, Parts 7 and 8](docs/tutorial.md#part-7-your-own-app-in-your-own-repo) |
 | The Target picks up Specs by itself | Parked | [#68](https://github.com/phassle/App-QA-POC/issues/68) |
 | Another agent than Claude Code, in a container | Discovery, not started | [#78](https://github.com/phassle/App-QA-POC/issues/78), [#79](https://github.com/phassle/App-QA-POC/issues/79) |
 
@@ -244,6 +244,16 @@ Run every test, including the Windows-only AutomationId check, on a Windows mach
 dotnet test FrontDesk.sln
 ```
 
+## Take it into your own app
+
+From a clone of this repo, with your app's repo beside it:
+
+```bash
+bash tools/install.sh ../your-repo --app-project src/YourApp/YourApp.csproj
+```
+
+It copies the Run command, a Click test project with the shared classes, `clicktest.config`, the Outer loop workflow, the pull request comment and the skills into your repo, and prints what is left to fill in: the Spec, the page object and the tests. Run it again to update; your own files are left alone. The steps: [tutorial, Part 7](docs/tutorial.md#part-7-your-own-app-in-your-own-repo); what you decide and what it costs to keep: [docs/adoption-guide.md](docs/adoption-guide.md).
+
 ## Where things are
 
 | Path | What it holds |
@@ -251,6 +261,7 @@ dotnet test FrontDesk.sln
 | `clicktest` | The Run command: a thin bash client for `check`, `run`, `restore` and `explore` |
 | `lib/clicktest/win/` | The engine: PowerShell that runs on the Windows machine where the tests run |
 | `clicktest.config` | What the Run command builds and tests: the front desk app in this repo |
+| `tools/install.sh` | Takes the framework into another repo; `tools/install-manifest.txt` lists what it copies, `tools/templates/` what it fills in |
 | `src/FrontDesk/` | The front desk app (thin WinForms forms) |
 | `src/FrontDesk.Core/` | Its logic: the clock, the fixture data reader, member search; a plain `net8.0` project, so `dotnet test` runs on a Mac |
 | `src/PrComment/`, `src/PrComment.Core/` | The pull request comment and the evidence page |
@@ -259,7 +270,7 @@ dotnet test FrontDesk.sln
 | `tests/FrontDesk.UnitTests/` | The test that checks every form's controls' `AutomationId` names |
 | `tests/clicktest/`, `tests/azure/`, `tests/fixtures/` | Unit tests for the engine (`win_*_test.ps1`), the scripts and the fixture |
 | `fixtures/front-desk/` | The checked-in fixture database, its build script, and the note on why it is a mock |
-| `.github/workflows/` | The Outer loop |
+| `.github/workflows/` | The Outer loop (`click-test.yml`, the same file the installer copies), the fast checks, and this repo's Windows-only unit tests |
 | `.agents/skills/click-test/` | How an agent explores the app and writes a Click test |
 | `.agents/skills/setup-clicktest/` | How an agent sets everything up with a person, and its read-only doctor |
 | `infra/azure/` | Scripts that create a Target in Azure, with their own README |
