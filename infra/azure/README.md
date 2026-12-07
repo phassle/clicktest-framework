@@ -4,9 +4,9 @@ The whole setup, step by step, from an empty Mac to evidence on a pull request: 
 
 Scripts that create a Windows machine in Azure meeting the **Target** contract
 (GLOSSARY.md): a Desktop session, reachable at an SSH address, with .NET and
-git installed. See the Spec (issue #40, "The Target") for the full contract,
-and `infra/azure/HUMAN-CHECKLIST.md` for the steps only a person can do
-(Azure login, the licence confirmation, the SSH key).
+git installed. The steps only a person can do (the Azure login, the licence
+decision, the Tailscale key, running `create-vm.sh` itself) are in
+[the tutorial, Part 3](../../docs/tutorial.md#part-3-way-b-a-target-in-azure).
 
 ## Create
 
@@ -28,7 +28,7 @@ Tailscale. See the comment at the top of `create-vm.sh` for every variable.
 By default the machine is Windows Server with Desktop Experience, which
 needs no Windows client licence. Set `WINDOWS11_LICENSE_CONFIRMED=true` only
 after confirming the subscription holds a qualifying per-user licence (see
-the checklist and `docs/research/windows-licence.md`) to get Windows 11 Enterprise instead.
+[the tutorial, 3.3](../../docs/tutorial.md#33-azure-login-and-the-windows-licence), and `docs/research/windows-licence.md`) to get Windows 11 Enterprise instead.
 
 The script is idempotent at the resource-group level: delete the resource
 group (below) and run it again for a clean Target, with no manual steps.
@@ -40,8 +40,8 @@ group (below) and run it again for a clean Target, with no manual steps.
 ```
 
 This is the Readiness check (read-only): it reports the screen resolution
-and whether the Desktop session, .NET and git are in place. See the root
-`clicktest` script and `GLOSSARY.md` ("Readiness check").
+and whether the Desktop session, .NET and git are in place. See
+[docs/run-command.md](../../docs/run-command.md) and `GLOSSARY.md` ("Readiness check").
 
 ## Start and stop
 
@@ -80,7 +80,7 @@ working Target from nothing.
 | `servers.txt` | The servers `start-vm.sh` knows: name, resource group, SSH user, SSH host. A new server is one more line. |
 | `bootstrap.ps1` | Installs OpenSSH, .NET and git, joins Tailscale (if a key is given), turns on auto-logon, turns off screen lock/screen saver/sleep, and restricts Remote Desktop to the same source as SSH. |
 | `setup-agent.sh`, `setup-agent.ps1` | Makes the Target a machine the coding agent works on: gh, Node.js, Claude Code, Git Bash on PATH, an SSH key for `agent@localhost`, `CLICKTEST_TARGET`, and the clones under `C:\Source`. Idempotent. See "Agent on the Target". |
-| `set-resolution.sh` | Sets the Desktop session's screen size (default 1280x1024) with the Run command's PowerShell engine, which makes the change from inside the session. |
+| `set-resolution.sh` | `set-resolution.sh agent@host [width] [height]`: sets the Desktop session's screen size (default 1280x1024). It sends the Run command's engine, which makes the change from inside the session. The size survives a reboot. |
 | `run-on-target.sh` | Runs a PowerShell script file on the Target over SSH, sent as `-EncodedCommand`. |
 | `lib/reject-open-ssh-source.sh` | The check that refuses an SSH source meaning the whole internet; unit-tested in `tests/azure/`. |
 
@@ -126,11 +126,10 @@ the session locked.
 ./clicktest restore --target ssh://agent@vm-appqapoc-01
 ```
 
-This moves the Desktop session to the console, re-runs the Readiness check,
-and reboots the machine only if the check still fails — see the root
-`clicktest` script and `GLOSSARY.md` ("Desktop session"). Confirm it worked
-with `./clicktest check --target ssh://agent@vm-appqapoc-01` afterwards.
-Whether moving the session to the console over SSH actually works for this
-Target is recorded in `docs/adr/0003-run-over-ssh.md` ("Restore command");
-`infra/azure/HUMAN-CHECKLIST-44.md` has the exact steps to prove it with a
-Remote Desktop client.
+This runs the Readiness check. A ready Target is left alone. Otherwise it
+reboots the Target and waits until the Readiness check passes again (about
+a minute on `vm-appqapoc-01`); auto-logon gives it a fresh Desktop session.
+It exits 0 when the Target is ready, and 3 if it is still not ready after
+`--wait` minutes (10 by default). While another run holds the Target's lock
+it refuses with exit 6, unless `--force`. See
+[docs/run-command.md](../../docs/run-command.md).

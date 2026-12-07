@@ -173,7 +173,7 @@ li{margin-bottom:10px}
 </tbody>
 </table>
 </div>
-<p class="soft" style="margin-top:14px">Rejected: Claude in a terminal inside the Desktop session with <code>CLICKTEST_TARGET=local</code>. It tests the working tree without a push, takes no lock and has no <code>restore</code>, so it would be a different flow, and closing the Remote Desktop window breaks it.</p>
+<p class="soft" style="margin-top:14px">Rejected: Claude in a terminal inside the Desktop session with <code>CLICKTEST_TARGET=local</code>. It tests the working tree without a push and has no <code>restore</code>, so it would be a different flow, and closing the Remote Desktop window breaks it.</p>
 </div></section>
 
 <section class="band"><div class="wrap">
@@ -182,7 +182,7 @@ li{margin-bottom:10px}
 <div>
 <h3>Scenario 1: the Target, used from the Mac</h3>
 <ol>
-<li>Create the VM once, from the Mac. The person-only steps are in <code>infra/azure/HUMAN-CHECKLIST.md</code>.
+<li>Create the VM once, from the Mac. The person-only steps are in <code>docs/tutorial.md</code>, Part 3.
 <pre><code>az login
 TS_AUTHKEY=tskey-auth-... infra/azure/create-vm.sh</code></pre></li>
 <li>A recreated VM has a new host key. Remove the old one, or SSH refuses to connect:
