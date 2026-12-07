@@ -122,7 +122,7 @@ engine_sent() {
 # names. The Target reads the clicktest.config that travelled with the code.
 forwarded_config() {
   local key value line quote="'"
-  for key in CLICKTEST_SOLUTION CLICKTEST_PROJECT CLICKTEST_FILTER CLICKTEST_APP_EXE; do
+  for key in CLICKTEST_SOLUTION CLICKTEST_PROJECT CLICKTEST_FILTER CLICKTEST_APP_EXE CLICKTEST_APP_ARGS; do
     value="${!key:-}"
     if [[ -z "$value" && -f "${CLICKTEST_CONFIG:-}" ]]; then
       line="$(grep -m1 "^$key=" "$CLICKTEST_CONFIG" | tr -d '\r')"
@@ -310,23 +310,38 @@ check_once() { engine_sent "$1" "$REPO_DIR" check -Target "'$1'"; }
 # changes included, into C:/clicktest/explore/<id>, and the engine runs from
 # there after. Explore takes no lock.
 
-readonly EXPLORE_USAGE="Usage: clicktest explore start --database <path> [--today <YYYY-MM-DD>] [--target <local|ssh://user@host[:port]>]
+readonly EXPLORE_USAGE="Usage: clicktest explore start [--target <local|ssh://user@host[:port]>] [-- <app arguments...>]
        clicktest explore stop
        clicktest explore screenshot [--out <path>]
        clicktest explore tree [--out <path>]
-       clicktest explore act --id <AutomationId> --action click|type|read [--text <value>]"
+       clicktest explore act --id <AutomationId> --action click|type|read [--text <value>]
+
+start passes everything after -- to the app as it is; without --, the app
+gets CLICKTEST_APP_ARGS from clicktest.config. An argument copy:<path>
+becomes the path of a copy of that file, made for the session and removed
+by stop, so the app can write to it. For example:
+  clicktest explore start -- --name 'Two words' --data copy:data/app.db"
 
 # clicktest_explore ACTION [OPTIONS...]
 clicktest_explore() {
   local action="${1:-}"
   [[ $# -gt 0 ]] && shift
-  local target_flag="" database="" today="" out="" id="" element_action="" text="" text_given=false
+  local target_flag="" out="" id="" element_action="" text="" text_given=false
+  local app_args=() app_args_given=false
   while [[ $# -gt 0 ]]; do
     local option="$1"
     case "$action:$option" in
-      start:--target | start:--database | start:--today | screenshot:--out | tree:--out | act:--id | act:--action | act:--text) ;;
+      start:--)
+        shift
+        app_args=("$@") app_args_given=true
+        break
+        ;;
+      start:--target | screenshot:--out | tree:--out | act:--id | act:--action | act:--text) ;;
       *)
         echo "Unknown argument for 'explore $action': $option" >&2
+        if [[ "$action" == "start" ]]; then
+          echo "The app's own arguments go after --, or in CLICKTEST_APP_ARGS in clicktest.config." >&2
+        fi
         echo "$EXPLORE_USAGE" >&2
         exit 5
         ;;
@@ -337,8 +352,6 @@ clicktest_explore() {
     fi
     case "$option" in
       --target) target_flag="$2" ;;
-      --database) database="$2" ;;
-      --today) today="$2" ;;
       --out) out="$2" ;;
       --id) id="$2" ;;
       --action) element_action="$2" ;;
@@ -349,7 +362,12 @@ clicktest_explore() {
 
   local state_file="$REPO_DIR/.clicktest-explore/state"
   case "$action" in
-    start) explore_start "$state_file" "$target_flag" "$database" "$today" ;;
+    start)
+      if [[ "$app_args_given" == "true" ]]; then
+        explore_start "$state_file" "$target_flag" "$(encode_app_args ${app_args[@]+"${app_args[@]}"})"
+      fi
+      explore_start "$state_file" "$target_flag" ""
+      ;;
     stop | screenshot | tree | act) ;;
     *)
       echo "Unknown explore action: '$action'." >&2
@@ -419,18 +437,22 @@ clicktest_explore() {
   esac
 }
 
-# explore_start STATE_FILE TARGET_FLAG DATABASE TODAY
+# encode_app_args ARGS...: b64:<base64 of each argument followed by a NUL>.
+# Windows PowerShell 5.1 drops an empty argument, and quotes would need
+# escaping twice on the way. No arguments is "b64:", an empty list.
+encode_app_args() {
+  if [[ $# -eq 0 ]]; then
+    echo "b64:"
+    return
+  fi
+  echo "b64:$(printf '%s\0' "$@" | base64 | tr -d '\n')"
+}
+
+# explore_start STATE_FILE TARGET_FLAG ENCODED_ARGS
+# ENCODED_ARGS is encode_app_args's, or empty for CLICKTEST_APP_ARGS.
 explore_start() {
-  local state_file="$1" target database="$3" today="$4"
+  local state_file="$1" target encoded_args="$3"
   target="$(resolve_target "$2")" || exit $?
-  if [[ -z "$database" ]]; then
-    echo "--database <path> is required." >&2
-    exit 5
-  fi
-  if [[ -n "$today" && ! "$today" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
-    echo "Malformed --today: '$today'. It must be a date in the form YYYY-MM-DD." >&2
-    exit 5
-  fi
 
   local id dir source_dir
   id="explore-$(random_suffix)$(random_suffix)"
@@ -449,10 +471,10 @@ explore_start() {
     fi
   fi
 
-  local output status=0 today_args=()
-  [[ -n "$today" ]] && today_args=(-Today "$today")
+  local output status=0 app_args_option=()
+  [[ -n "$encoded_args" ]] && app_args_option=(-AppArguments "'$encoded_args'")
   output="$(explore_engine "$target" "$dir" -Action start -SourceDir "'$source_dir'" -Target "'$target'" \
-    -Database "'$database'" ${today_args[@]+"${today_args[@]}"})" || status=$?
+    ${app_args_option[@]+"${app_args_option[@]}"})" || status=$?
   [[ -n "$output" ]] && echo "$output"
   local pid
   pid="$(sed -n 's/^Started: process \([0-9][0-9]*\) .*/\1/p' <<< "$output")"
@@ -465,7 +487,12 @@ explore_start() {
     exit "$status"
   fi
   mkdir -p "$(dirname "$state_file")"
-  printf 'EXPLORE_ID=%s\nTARGET=%s\nREMOTE_DIR=%s\nPID=%s\n' "$id" "$target" "$dir" "$pid" > "$state_file"
+  # The copies live in the session folder, which stop removes; recorded so
+  # they can be found during the session.
+  {
+    printf 'EXPLORE_ID=%s\nTARGET=%s\nREMOTE_DIR=%s\nPID=%s\n' "$id" "$target" "$dir" "$pid"
+    sed -n 's/^Copy: /COPY=/p' <<< "$output"
+  } > "$state_file"
   exit 0
 }
 
