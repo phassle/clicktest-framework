@@ -99,8 +99,8 @@ assembly="$(csproj_property AssemblyName)"
 tfm="$(csproj_property TargetFramework)"
 tfm_note=""
 if [[ ! "$tfm" =~ ^net[0-9]+\.[0-9]+-windows ]]; then
-  tfm_note="The app's TargetFramework is '${tfm:-not found}', not netX.Y-windows: the Click test project targets net8.0-windows; check that it can reference the app."
-  tfm="net8.0-windows"
+  tfm_note="The app's TargetFramework is '${tfm:-not found}', not netX.Y-windows: the Click test project targets net10.0-windows; check that it can reference the app."
+  tfm="net10.0-windows"
 fi
 app_dir="$(dirname "$app_project")"
 app_exe_path="$app_dir/bin/Release/$tfm/$assembly.exe"
@@ -304,10 +304,6 @@ if [[ "$first_install" == true ]]; then
   todo+=("clicktest.config: CLICKTEST_APP_ARGS, if the app takes start arguments (for clicktest explore start).")
 fi
 [[ -z "$rule_todo" ]] || todo+=("$rule_todo")
-if [[ "$first_install" == true && "$tfm" != net8.0-* ]]; then
-  sdk="${tfm#net}"
-  todo+=("The app targets $tfm: add '${sdk%%-*}.x' as a second line of dotnet-version in .github/workflows/click-test.yml (PrComment keeps 8.0.x).")
-fi
 [[ "$first_install" == false || -z "$tfm_note" ]] || todo+=("$tfm_note")
 
 if [[ "${#todo[@]}" -gt 0 ]]; then
