@@ -1,15 +1,12 @@
 #!/usr/bin/env bash
-# Sets the Target's Desktop session to WIDTHxHEIGHT (default 1280x1024),
-# saved for the console session (keeping it after a reboot is not yet
-# checked). Run from the Mac:
+# Sets the screen size of the Target's Desktop session (default 1280x1024):
 #
 #   infra/azure/set-resolution.sh agent@vm-appqapoc-01            # 1280x1024
 #   infra/azure/set-resolution.sh agent@vm-appqapoc-01 1600 900
 #
-# Then `./clicktest check --target ssh://agent@vm-appqapoc-01` reports the
-# new size. The work is in set-resolution.ps1; it is sent the same way as
-# setup-agent.ps1: as -EncodedCommand, because Windows PowerShell 5.1 (the
-# Target's SSH shell) breaks inline scripts with nested quotes.
+# `./clicktest check --target ssh://agent@vm-appqapoc-01` then reports the
+# new size. The work is in set-resolution.ps1, sent as -EncodedCommand (see
+# run-on-target.sh for why).
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

@@ -1,15 +1,13 @@
-# Sets the Desktop session's screen size on the Target, saved for the
-# console session (keeping it after a reboot is not yet checked). Run by
-# set-resolution.sh over SSH; the change itself must happen
-# inside the Desktop session (an SSH session has no display), so this script
-# writes a small inner script, runs it through a one-off scheduled task with
-# /it (interactive, like clicktest's own test step), waits for its result and
-# removes the task again.
+# Sets the screen size of the Target's Desktop session. Run by
+# set-resolution.sh over SSH.
 #
-# Found on 2026-12-06: the Target's console session came up at 1024x768,
-# which made screenshots on the evidence page hard to read; 1280x1024 is the
-# next step up. ChangeDisplaySettings with CDS_UPDATEREGISTRY (1) saves the
-# size for the console session. A Remote Desktop login can still change it.
+# An SSH session has no display, so the change must happen in the Desktop
+# session. This script writes a small inner script, runs it through a
+# one-off scheduled task with /it, waits for its result and removes the task.
+#
+# ChangeDisplaySettings with CDS_UPDATEREGISTRY (1) saves the size for the
+# console session. Whether it survives a reboot is not checked, and a Remote
+# Desktop login can still change it.
 param(
   [int]$Width = 1280,
   [int]$Height = 1024

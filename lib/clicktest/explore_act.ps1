@@ -1,19 +1,11 @@
-# The body of "explore-act.sh" (ticket #48): acts on one element of the app
-# window found by {{PID_FILE}}, found in turn by its AutomationId
-# ({{AUTOMATION_ID}}) -- click, type or read (Spec #40, user story 19) --
-# and writes the outcome to {{RESULT_PATH}} for lib/clicktest/explore.sh to
-# bring back. {{TEXT_VALUE_B64}} (the "type" action's text) travels
-# base64-encoded: render_template is a plain string substitution with no
-# quoting of its own, so a search term containing a quote would otherwise
-# break the script it lands in.
+# Body of "explore-act.sh": clicks, types into or reads the element with
+# AutomationId {{AUTOMATION_ID}} in the app's window and writes the outcome
+# to {{RESULT_PATH}}. Rendered by explore.sh. The text to type arrives
+# base64-encoded, so a quote in it cannot break this script.
 #
-# Acts through UI Automation patterns, the same as a page object (ticket
-# #34's pattern) and for the same reason: InvokePattern/ValuePattern reach
-# the control directly through its UI Automation provider, so (confirmed
-# live while building this ticket) they act correctly whether or not the
-# app's window is focused or even visible on top -- unlike simulated mouse
-# and keyboard input, which this script never falls back to; the click-test
-# skill's own rule ("UI Automation patterns first") is the same rule.
+# Acts through UI Automation patterns, like a page object. They reach the
+# control directly, so they work even when the window is covered or not
+# focused. This script never falls back to simulated mouse or keyboard input.
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 
@@ -46,10 +38,7 @@ if ($exploreAction -eq 'click') {
     $explorePattern = $exploreElement.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
     $exploreResult = $explorePattern.Current.Value
   } catch {
-    # No ValuePattern (e.g. a label or a button): the element's Name is what
-    # a user reads instead (ticket #31: "the AutomationId is the control's
-    # Name" is the *id*; UIA's own Name property is still its displayed
-    # text for these control types).
+    # No ValuePattern (a label or a button): read the displayed text instead.
     $exploreResult = $exploreElement.Current.Name
   }
 } else {

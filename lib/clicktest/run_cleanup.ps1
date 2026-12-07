@@ -1,9 +1,6 @@
-# Deletes per-run folders under RUN_REMOTE_BASE_DIR older than 24 hours,
-# except the ones named in SPARE_RUN_IDS (ticket #50: "folders older than 24
-# hours are deleted at the start of a run, except the lock holder's").
-# Rendered by lib/clicktest/lock.sh's run_cleanup_old_folders and run as a
-# plain SSH command -- no Desktop session is needed to delete a folder.
-# NEEDS A TARGET TO VERIFY FOR REAL.
+# Deletes run folders on the Target that are older than 24 hours, except the
+# ones listed as spared. lock.sh fills in the placeholders and runs this as a
+# plain SSH command at the start of each ssh:// mode run.
 $BaseDir = '{{RUN_REMOTE_BASE_DIR}}'
 $SpareList = @('{{SPARE_RUN_IDS}}' -split ',' | Where-Object { $_ -ne '' })
 $Cutoff = (Get-Date).ToUniversalTime().AddHours(-24)

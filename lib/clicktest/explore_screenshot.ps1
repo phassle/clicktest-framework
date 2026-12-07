@@ -1,17 +1,9 @@
-# The body of "explore-screenshot.sh" (ticket #48): captures the app window
-# found by {{PID_FILE}} (written by explore-app.sh start) to {{OUTPUT_PATH}},
-# for lib/clicktest/explore.sh to then bring back to the caller's own
-# checkout (Spec #40, user story 17: "a script that brings back a screenshot
-# of the app window").
+# Body of "explore-screenshot.sh": saves the app's window as a PNG at
+# {{OUTPUT_PATH}}. Rendered by explore.sh.
 #
-# PrintWindow with PW_RENDERFULLCONTENT (2) renders the window's real content
-# into the bitmap even when another window covers it, or it is not the
-# foreground window -- measured live while building this ticket:
-# SetForegroundWindow, even combined with AttachThreadInput, could not
-# reliably raise a window owned by a different session's foreground chain
-# (Windows' own focus-stealing prevention), while PrintWindow with this flag
-# captured the app correctly regardless. See
-# docs/adr/0009-click-test-pattern-and-explore-scripts.md.
+# PrintWindow with PW_RENDERFULLCONTENT (2) draws the window's real content
+# even when another window covers it. Raising the window first is not
+# reliable: Windows' focus-stealing prevention can refuse it.
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @"

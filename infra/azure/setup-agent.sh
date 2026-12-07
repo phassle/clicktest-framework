@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# setup-agent.sh: makes a Target a machine where the coding agent develops and runs
-# the Click tests on the same machine (issue #67). Sends setup-agent.ps1 to the Target
+# setup-agent.sh: sets up a Target so that a coding agent can develop and run
+# the Click tests on that same machine. Sends setup-agent.ps1 to the Target
 # over SSH and runs it there as the SSH user. Idempotent: run it again at any time.
 #
 # Usage: infra/azure/setup-agent.sh <user@host | ssh://user@host>
@@ -20,13 +20,10 @@ fi
 
 address="${1#ssh://}"
 
-# -EncodedCommand (UTF-16LE, base64) is the one way to send a multi-line script
-# through the Target's PowerShell-over-SSH shell with every quote intact; piping it
-# to `powershell -Command -` runs it line by line and breaks multi-line blocks.
+# Sent as -EncodedCommand (see run-on-target.sh for why).
 encoded="$(iconv -f UTF-8 -t UTF-16LE "$here/setup-agent.ps1" | base64 | tr -d '\n')"
 
-# Windows PowerShell writes progress records as CLIXML on stderr when it has no
-# console; drop those lines and keep the rest of stderr.
+# Drop PowerShell's CLIXML progress records from stderr and keep the rest.
 ssh -o BatchMode=yes -o ConnectTimeout=15 "$address" \
   "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $encoded" \
   2> >(grep -v -e '^#< CLIXML' -e '^<Objs' >&2)

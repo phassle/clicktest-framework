@@ -1,25 +1,16 @@
 #!/usr/bin/env bash
-# Shared helpers for the four explore scripts (ticket #48, Spec #40 "The
-# agent": "Four explore scripts take the Target and do one thing each").
-# Anything that touches the app's window must run inside the Desktop
-# session; this file reuses clicktest run's own mechanism for reaching it
-# (the InteractiveToken scheduled task -- common.sh/run.sh's
-# ssh_exec/ssh_write_remote_file/schtasks_create_command/remote_path_exists/
-# remote_read_file) rather than inventing a second one, through
-# run_in_desktop_session below. The per-operation PowerShell bodies live
-# alongside run.sh's own templates: lib/clicktest/explore_launch.ps1,
-# explore_screenshot.ps1, explore_tree.ps1, explore_act.ps1 -- see
-# docs/adr/0009-click-test-pattern-and-explore-scripts.md for what was
-# measured live while building these.
+# Shared helpers for the explore scripts: start the app on a Target, take a
+# screenshot, dump the UI Automation tree and act on one element.
 #
-# Requires common.sh and run.sh (for ssh_exec, ssh_exec_script,
-# ssh_write_remote_file, ssh_send_archive, scp_fetch_evidence,
-# remote_path_exists, remote_read_file, render_template, run_id_random_suffix,
-# run_local_build) to already be sourced, and CLICKTEST_LIB_DIR set.
+# Anything that touches the app's window must run in the Desktop session.
+# run_in_desktop_session below does that with the same scheduled task as the
+# Run command. The PowerShell bodies are the explore_*.ps1 files next to
+# this one. See docs/adr/0009-click-test-pattern-and-explore-scripts.md.
+#
+# Needs common.sh and run.sh sourced first, and CLICKTEST_LIB_DIR set.
 
 readonly EXPLORE_REMOTE_BASE_DIR='C:/clicktest/explore'
-# The solution to build and the app to launch, from clicktest.config (which
-# run.sh has already loaded).
+# The solution to build and the app to launch, from clicktest.config.
 readonly EXPLORE_SLN_NAME="$RUN_SLN_NAME"
 readonly EXPLORE_EXE_RELATIVE_PATH="${CLICKTEST_APP_EXE:-}"
 readonly EXPLORE_DB_NAME='explore.db'
@@ -27,23 +18,16 @@ readonly EXPLORE_STATE_DIRNAME='.clicktest-explore'
 readonly EXPLORE_DESKTOP_TASK_TIMEOUT_SECONDS=40
 
 # generate_explore_id [RANDOM_SUFFIX]
-# A short id for one "explore-app.sh start" session: used as the Target's
-# per-session folder name (ssh:// mode) or the local scratch folder name
-# (local mode), so two explorations never collide. RANDOM_SUFFIX is
-# injectable for a deterministic id in tests; cmd_explore_app_start calls
-# this with no argument, so it defaults to real randomness.
+# A short id for one explore session, used as its folder name. Pass
+# RANDOM_SUFFIX to get a fixed id in tests.
 generate_explore_id() {
   local random_suffix="${1:-$(run_id_random_suffix)$(run_id_random_suffix)}"
   echo "explore-${random_suffix}"
 }
 
 # explore_state_path REPO_DIR
-# Where "explore-app.sh start" records the running session for the other
-# three scripts to find (ticket #38's named risk -- "the agent cannot keep
-# track of the app's state between separate script calls" -- answered by
-# writing the small amount of state that matters, the Target, the remote
-# working directory and the app's process id, to one local file instead).
-# Gitignored, like evidence/.
+# The local file where "explore-app.sh start" records the session, so the
+# other explore scripts can find the running app. Gitignored.
 explore_state_path() {
   local repo_dir="$1"
   echo "$repo_dir/$EXPLORE_STATE_DIRNAME/state"
@@ -62,10 +46,9 @@ write_explore_state() {
 }
 
 # read_explore_state STATE_FILE
-# Sets the globals EXPLORE_STATE_EXPLORE_ID, EXPLORE_STATE_TARGET,
-# EXPLORE_STATE_REMOTE_DIR and EXPLORE_STATE_PID. Fails (and prints nothing)
-# when STATE_FILE does not exist, so a caller can give one clear message
-# ("no app is running") rather than this function's own.
+# Sets EXPLORE_STATE_EXPLORE_ID, EXPLORE_STATE_TARGET,
+# EXPLORE_STATE_REMOTE_DIR and EXPLORE_STATE_PID. Fails without a message
+# when the file is missing or incomplete, so the caller prints its own.
 read_explore_state() {
   local state_file="$1"
   if [[ ! -f "$state_file" ]]; then
@@ -88,30 +71,21 @@ read_explore_state() {
 }
 
 # validate_today_arg VALUE
-# VALUE (the --today flag) must be a date in the form YYYY-MM-DD, the same
-# grammar FrontDesk.Core's AppOptions.Parse enforces, so a malformed value
-# is rejected here rather than reaching the app as a confusing runtime error.
+# The --today value must be a date in the form YYYY-MM-DD.
 validate_today_arg() {
   [[ "$1" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]
 }
 
 # validate_explore_action VALUE
-# The three actions explore-act.sh supports (Spec #40, user story 19:
-# "clicks, types into or reads an element").
+# The action must be click, type or read.
 validate_explore_action() {
   [[ "$1" == "click" || "$1" == "type" || "$1" == "read" ]]
 }
 
 # render_explore_script TEMPLATE_FILE TOKEN=VALUE [TOKEN=VALUE ...]
-# Like render_template, but concatenates explore_window.ps1
-# (Find-ExploreWindow, shared by every explore body that needs to find the
-# app's window by its process id) ahead of TEMPLATE_FILE first -- the same
-# pattern restore.sh already uses for restore_judge.ps1/restore_probe.ps1
-# (see common.sh's own note on how .ps1 files are sent to the Target: each
-# stays its own file in this checkout and is combined only as text sent
-# over SSH, never installed on the Target as separate files PowerShell
-# could dot-source). Every explore_*.ps1 body is rendered through this, not
-# render_template, since every one of them calls Find-ExploreWindow.
+# Like render_template, but puts explore_window.ps1 (Find-ExploreWindow) in
+# front of TEMPLATE_FILE first. A script goes to the Target as one block of
+# text, so there is no second file there to dot-source.
 render_explore_script() {
   local template_file="$1"
   shift
@@ -124,22 +98,16 @@ render_explore_script() {
 }
 
 # base64_encode_text TEXT
-# Encodes TEXT for safe embedding in a rendered PowerShell template
-# ({{TEXT_VALUE_B64}} in explore_act.ps1): render_template is a plain string
-# substitution with no quoting of its own, so a search term containing a
-# quote or a newline would otherwise break the script it is substituted
-# into. The PowerShell side decodes it with
-# [Convert]::FromBase64String + UTF8 before using it.
+# render_template does no quoting, so text with a quote or a newline would
+# break the script it lands in. explore_act.ps1 decodes it again.
 base64_encode_text() {
   printf '%s' "$1" | base64 | tr -d '\n'
 }
 
 # wrap_desktop_script SCRIPT_TEXT EXITCODE_FILE ERROR_FILE DONE_MARKER
-# Wraps SCRIPT_TEXT so it always leaves DONE_MARKER behind, even when it
-# throws -- otherwise run_in_desktop_session's poll loop below would wait
-# out its own timeout on an ordinary PowerShell error instead of reporting
-# it immediately. EXITCODE_FILE is "0" on success, "1" on a caught
-# exception, whose message lands in ERROR_FILE.
+# Wraps SCRIPT_TEXT so it always leaves DONE_MARKER behind, also when it
+# throws. Without that, an error would look like a timeout. EXITCODE_FILE
+# gets 0 or 1, ERROR_FILE the error message.
 wrap_desktop_script() {
   local script_text="$1" exitcode_file="$2" error_file="$3" done_marker="$4"
   printf '%s\n' \
@@ -155,17 +123,13 @@ wrap_desktop_script() {
 }
 
 # run_in_desktop_session TARGET SCRIPT_TEXT REMOTE_DIR [TIMEOUT_SECONDS]
-# Runs SCRIPT_TEXT where it can see and act on the app's window: directly,
-# with no scheduled task, for "local" (the caller already is the Desktop
-# session, same as clicktest run's local mode); through a per-call
-# InteractiveToken scheduled task for "ssh://" (a plain SSH command runs
-# outside the Desktop session -- Session 0 isolation -- and could not see
-# the window at all; see docs/research/desktop-session-over-ssh.md and
-# docs/adr/0003-run-over-ssh.md, whose task mechanism this reuses via
-# task_name_for_run/schtasks_create_command/ssh_write_remote_file/
-# remote_path_exists/remote_read_file, already sourced from run.sh).
-# Prints SCRIPT_TEXT's captured error (if any) to stderr and returns 1 on
-# failure, 4 on a timeout waiting for the task, 0 on success.
+# Runs SCRIPT_TEXT where it can see the app's window. On "local" the caller
+# is already in the Desktop session, so it runs directly. Over ssh:// a
+# plain SSH command runs outside the Desktop session and sees no window, so
+# the script runs through a one-off scheduled task with /it (see
+# docs/adr/0003-run-over-ssh.md).
+# Returns 0 on success, 1 on failure (the error goes to stderr), 4 when the
+# task does not finish in time.
 run_in_desktop_session() {
   local target="$1" script_text="$2" remote_dir="$3" timeout_seconds="${4:-$EXPLORE_DESKTOP_TASK_TIMEOUT_SECONDS}"
 
@@ -215,21 +179,13 @@ run_in_desktop_session() {
 }
 
 # tar_working_tree REPO_DIR
-# Streams REPO_DIR's working tree, uncommitted changes included, as a tar
-# archive on stdout (for explore-app.sh start to send with
-# ssh_send_archive): unlike clicktest run's ssh:// mode, exploring a feature
-# is normal mid-development, before a commit exists to push (ticket #36:
-# the Click test, and the exploring that leads to it, comes only after the
-# ticket's unit tests are green -- the code under exploration need not be
-# pushed, or even committed, yet).
+# Writes REPO_DIR's working tree, uncommitted changes included, as a tar
+# archive on stdout. Exploring happens mid-development, before there is a
+# commit to push, so the working tree is sent and not a pushed commit.
 #
-# COPYFILE_DISABLE=1 stops macOS's bsdtar from also writing an AppleDouble
-# "._<name>" sidecar file per entry (its holder for extended attributes and
-# the resource fork, meaningless on Windows): measured live while building
-# this ticket, Windows' bsdtar happily extracts them as ordinary files, and
-# dotnet build's default "**/*.cs" glob then picks them up too, failing the
-# build with CS2015 ("is a binary file instead of a text file"). See
-# docs/adr/0009-click-test-pattern-and-explore-scripts.md.
+# COPYFILE_DISABLE=1 stops macOS tar from adding a "._<name>" file per
+# entry. Windows extracts those as ordinary files, and dotnet build then
+# fails on them with CS2015.
 tar_working_tree() {
   local repo_dir="$1"
   (
@@ -242,12 +198,8 @@ tar_working_tree() {
 }
 
 # resolve_explore_remote_dir TARGET EXPLORE_ID REPO_DIR
-# "ssh://" mode works in its own folder on the Target
-# (C:/clicktest/explore/<id>, namespaced away from clicktest run's own
-# C:/clicktest/runs/<run-id>); "local" mode -- the caller already is the
-# Target -- uses a folder in the caller's own checkout instead, so a build
-# has somewhere to put its output without one explore session colliding
-# with another's.
+# The session's working directory: C:/clicktest/explore/<id> on an ssh://
+# Target, a folder under .clicktest-explore in the checkout for "local".
 resolve_explore_remote_dir() {
   local target="$1" explore_id="$2" repo_dir="$3"
   if [[ "$target" == "local" ]]; then
@@ -257,23 +209,15 @@ resolve_explore_remote_dir() {
   fi
 }
 
-# --- Target-touching command bodies --------------------------------------
-# Each needs a real Target (or a real Windows machine, for "local") to
-# verify for real; see docs/adr/0009-click-test-pattern-and-explore-scripts.md
-# for what was measured live while building these against vm-appqapoc-01.
-# Their own branching (argument validation, the state-file-missing message)
-# is unit-tested with run_in_desktop_session and the sync/build steps faked
-# out -- tests/clicktest/explore_cmd_test.sh -- the same way
-# tests/clicktest/run_cmd_test.sh fakes out run_probe for cmd_run.
+# --- Commands ------------------------------------------------------------
+# One per explore script. They need a real Target to run for real. Their
+# argument checks are unit-tested in tests/clicktest/explore_cmd_test.sh,
+# with run_in_desktop_session and the build faked.
 
 # cmd_explore_app_start TARGET_FLAG DATABASE_FLAG TODAY_FLAG [REPO_DIR]
-# Implements "explore-app.sh start": builds the app (sending the current
-# working tree first in ssh:// mode; see tar_working_tree), copies the given
-# database to a private working copy so repeated exploration never mutates
-# a checked-in fixture (the same reason tests/FrontDesk.ClickTests/Shared/
-# FixtureDatabase.cs copies it for a Click test), launches it inside the
-# Desktop session, and records the session in explore_state_path so the
-# other three scripts can find it.
+# "explore-app.sh start": builds the app (over ssh:// it sends the working
+# tree first), copies the database so exploring never changes the checked-in
+# one, starts the app in the Desktop session and records the session.
 cmd_explore_app_start() {
   local target_flag="$1" database_flag="$2" today_flag="$3" repo_dir="${4:-.}"
 
@@ -351,10 +295,8 @@ cmd_explore_app_start() {
 }
 
 # cmd_explore_app_stop [REPO_DIR]
-# Implements "explore-app.sh stop": ends the process explore-app.sh start
-# recorded (taskkill needs no Desktop session, so this never goes through
-# run_in_desktop_session) and removes both the Target-side (or local
-# scratch) working directory and the local state file.
+# "explore-app.sh stop": ends the recorded process, then removes the working
+# directory and the state file. taskkill needs no Desktop session.
 cmd_explore_app_stop() {
   local repo_dir="${1:-.}"
   local state_file
@@ -373,9 +315,8 @@ cmd_explore_app_stop() {
 }
 
 # cmd_explore_screenshot OUTPUT_FLAG [REPO_DIR]
-# Implements "explore-screenshot.sh": captures the running app's window and
-# copies the PNG back to OUTPUT_FLAG (default: ./explore-screenshot.png in
-# REPO_DIR).
+# "explore-screenshot.sh": captures the app's window and copies the PNG to
+# OUTPUT_FLAG (default: explore-screenshot.png in REPO_DIR).
 cmd_explore_screenshot() {
   local output_flag="$1" repo_dir="${2:-.}"
   local output_path="${output_flag:-$repo_dir/explore-screenshot.png}"
@@ -406,10 +347,8 @@ cmd_explore_screenshot() {
 }
 
 # cmd_explore_tree OUTPUT_FLAG [REPO_DIR]
-# Implements "explore-tree.sh": dumps the running app's UI Automation tree
-# and copies the text file back to OUTPUT_FLAG (default:
-# ./explore-tree.txt in REPO_DIR), then prints it so the caller sees it
-# immediately without a second read.
+# "explore-tree.sh": dumps the app's UI Automation tree, copies the text
+# file to OUTPUT_FLAG (default: explore-tree.txt in REPO_DIR) and prints it.
 cmd_explore_tree() {
   local output_flag="$1" repo_dir="${2:-.}"
   local output_path="${output_flag:-$repo_dir/explore-tree.txt}"
@@ -441,9 +380,8 @@ cmd_explore_tree() {
 }
 
 # cmd_explore_act AUTOMATION_ID ACTION TEXT_FLAG [REPO_DIR]
-# Implements "explore-act.sh": clicks, types into or reads AUTOMATION_ID in
-# the running app's window. Prints the result ("OK" for click/type, or the
-# read value) to stdout.
+# "explore-act.sh": clicks, types into or reads the element AUTOMATION_ID.
+# Prints "OK" for click and type, or the value read.
 cmd_explore_act() {
   local automation_id="$1" action="$2" text_flag="$3" repo_dir="${4:-.}"
 

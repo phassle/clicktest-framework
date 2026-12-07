@@ -1,19 +1,18 @@
-# Run on the Target as the SSH user (agent), by setup-agent.sh. Makes the Target a
-# machine where a coding agent (Claude Code) develops and runs the Click tests on the
-# same machine, reaching the Desktop session through `ssh://agent@localhost` (issue #67).
+# Run on the Target as the SSH user, by setup-agent.sh. Sets the Target up so
+# that a coding agent (Claude Code) can develop and run the Click tests on
+# the same machine, reaching the Desktop session through ssh://<user>@localhost.
 #
-# Idempotent: every step checks first, so it is safe to run again. Run it once before
-# the owner logs in (installs the tools) and once after (clones the repos, checks all).
-# It cannot do the two interactive logins, `gh auth login` and `claude` -> `/login`;
-# it says so at the end.
+# Idempotent: every step checks first. Run it once to install the tools and
+# again after the two interactive logins (`gh auth login`, and `claude` then
+# `/login`), which a person must do. It lists them at the end.
 #
-# Not part of bootstrap.ps1: that runs as SYSTEM through `az vm run-command` before
-# anyone has logged in, while these steps belong to the agent user (its PATH, its SSH
-# key, its environment) and the logins need a person.
+# Not part of bootstrap.ps1: that runs as SYSTEM before anyone has logged
+# in, and these steps belong to the agent user (its PATH, SSH key and
+# environment).
 #
-# Windows PowerShell 5.1: no 7-only syntax (checked in CI).
+# Must stay Windows PowerShell 5.1 compatible (checked in CI).
 param(
-    # Folder for the clones, same layout as on the Mac: <SourceRoot>\<owner>\<repo>.
+    # Folder for the clones: <SourceRoot>\<owner>\<repo>.
     [string] $SourceRoot = 'C:\Source',
     # Repos to clone once gh is logged in, as owner/repo.
     [string[]] $Repos = @('phassle/App-QA-POC')
@@ -57,9 +56,9 @@ foreach ($command in $packages.Keys) {
 }
 
 Write-Output '2/7 Git Bash on PATH'
-# git (from bootstrap.ps1) puts only Git\cmd on PATH. clicktest is bash, and Claude
-# Code's Bash tool uses Git Bash; Git\bin also puts Git's own ssh first, which is the
-# one that works to localhost (Windows' ssh.exe to localhost timed out, issue #67).
+# git from bootstrap.ps1 puts only Git\cmd on PATH. clicktest is bash, and
+# Claude Code's Bash tool uses Git Bash. Git\bin also puts Git's own ssh
+# first, which matters: Windows' ssh.exe times out against localhost.
 if (-not (Test-Path (Join-Path $gitBin 'bash.exe'))) { throw "Git Bash not found in $gitBin" }
 Write-Output ('  ' + (Add-ToPath $gitBin 'Machine'))
 

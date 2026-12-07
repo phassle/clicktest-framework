@@ -1,12 +1,9 @@
-# The body of "explore-tree.sh" (ticket #48): dumps the UI Automation tree
-# of the app window found by {{PID_FILE}} to {{OUTPUT_PATH}} -- control type,
-# name, AutomationId, enabled state and bounds for every element (Spec #40,
-# user story 18) -- for lib/clicktest/explore.sh to then bring back to the
-# caller. Each property is read independently, the same defence
-# tests/FrontDesk.ClickTests/Shared/ClickTestBase.cs's own tree dump uses:
-# one element refusing one property (seen live on the hosted runner, per
-# that file's own comment) must not blank the rest of the element, or the
-# rest of the tree.
+# Body of "explore-tree.sh": writes the UI Automation tree of the app's
+# window to {{OUTPUT_PATH}}, with control type, name, AutomationId, enabled
+# state and bounds for every element. Rendered by explore.sh.
+#
+# Each property is read on its own, so one element refusing one property
+# does not blank the rest of the tree.
 function Write-ExploreNode($element, $depth, $writer) {
   $indent = ' ' * ($depth * 2)
   try { $controlType = $element.Current.ControlType.ProgrammaticName } catch { $controlType = "<unavailable: $($_.Exception.Message)>" }

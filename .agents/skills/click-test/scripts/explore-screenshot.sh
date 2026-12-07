@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# explore-screenshot.sh: takes a screenshot of the app window started by
-# explore-app.sh start and brings it back to the caller's own checkout
-# (Spec #40, user story 17).
+# explore-screenshot.sh: takes a screenshot of the app started by
+# explore-app.sh start and copies it to this checkout.
 #
 # Usage: explore-screenshot.sh [--out <path>]
-# --out defaults to ./explore-screenshot.png in the repo root.
+# --out defaults to explore-screenshot.png in the repo root.
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=_bootstrap.sh

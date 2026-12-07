@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
-# Sourced by every explore-*.sh script in this folder. Resolves the repo
-# root from this script's own location (so these scripts stay callable from
-# the repo root, or anywhere else, the same way the top-level `clicktest`
-# resolves its own CLICKTEST_LIB_DIR) and loads the Run command's shared
-# helpers plus explore.sh (ticket #48).
+# Sourced by every explore-*.sh in this folder. Finds the repo root from
+# this file's own location, so the scripts work from any directory, and
+# loads the Run command's helpers and explore.sh.
 set -uo pipefail
 
 _explore_scripts_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

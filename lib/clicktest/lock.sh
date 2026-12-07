@@ -1,54 +1,33 @@
 #!/usr/bin/env bash
-# The queue/lock across several agents on one Target (Spec issue #40,
-# "Several agents on one Target"; decided in ticket #33; built in ticket
-# #50). Only `ssh://` mode takes this lock -- `local` mode's caller already
-# owns the machine, so _run_local_mode in run.sh never calls anything here.
+# The queue for several agents on one Target: a lock file on the Target. Only
+# ssh:// mode takes it. In local mode the caller already owns the machine.
 #
-# The lock covers the test step only (ticket #33's decision): run.sh acquires
-# it just before the scheduled task starts and releases it as soon as that
-# task has ended, so fetching and building (outside the lock) can overlap
-# another run's test step -- see docs/adr/0007-queue-lock-and-isolation.md
-# for what measuring that overlap against the real Target showed.
+# The lock covers the test step only, because a Desktop session has one mouse
+# and one keyboard focus. Fetch and build run outside the lock and may overlap
+# another run's test step. See docs/adr/0007-queue-lock-and-isolation.md.
 #
-# Requires common.sh (ssh_exec, ssh_exec_script) and run.sh (RUN_REMOTE_BASE_DIR,
-# task_name_for_run, shot_task_name_for_run, remote_read_file, render_template)
-# to already be sourced, and CLICKTEST_LIB_DIR to point at this directory.
-# lock_try_acquire, lock_read, release_lock, lock_force_release and
-# lock_end_stale_run are the functions that touch ssh/the Target's filesystem
-# and scheduled tasks; every test below fakes exactly those out, the same way
-# run_cmd_test.sh fakes run_probe -- no network and no Target. See
-# tests/clicktest/lock_test.sh for the pure helpers this file also defines,
-# and tests/clicktest/lock_cmd_test.sh for acquire_lock's own waiting/
-# stale-takeover logic with the Target-touching functions faked.
+# Needs common.sh and run.sh sourced, and CLICKTEST_LIB_DIR set.
 
-# The lock file's fixed location, outside every per-run folder under
-# RUN_REMOTE_BASE_DIR (ticket #33: "one lock file ... in a fixed place
-# outside every per-run folder").
+# One lock file, outside every per-run folder.
 readonly LOCK_PATH='C:/clicktest/lock.txt'
 
-# A waiting run polls every 5 seconds (ticket #33's decision) and reports the
-# holder every 30 seconds (Spec acceptance criterion). The default wait
-# budget is 15 minutes; `--wait <minutes>` overrides it (clicktest's own CLI
-# parsing). A lock is stale once it is older than its own recorded timeout
-# plus this many seconds (ticket #33: "the timeout recorded in it plus 2
-# minutes").
+# A waiting run polls every 5 seconds and names the holder every 30 seconds.
+# It gives up after 15 minutes unless --wait says otherwise. A lock is stale
+# once it is older than its own recorded timeout plus the grace period.
 readonly LOCK_POLL_INTERVAL_SECONDS=5
 readonly LOCK_REPORT_INTERVAL_SECONDS=30
 readonly LOCK_DEFAULT_WAIT_MINUTES=15
 readonly LOCK_STALE_GRACE_SECONDS=120
 
 # validate_wait_minutes VALUE
-# VALUE (the --wait flag) must be a positive whole number of minutes, the
-# same shape validate_timeout_seconds enforces for --timeout.
+# Succeeds when VALUE (the --wait flag) is a positive whole number.
 validate_wait_minutes() {
   [[ "$1" =~ ^[1-9][0-9]*$ ]]
 }
 
 # caller_identity
-# "user@host" for the machine invoking clicktest run -- recorded in the lock
-# so a waiting run and clicktest restore can both name who holds the Target
-# (ticket #33: "it records ... who started the run (user and host of the
-# caller)").
+# Prints "user@host" for this machine. It is stored in the lock so that a
+# waiting run and `clicktest restore` can name the holder.
 caller_identity() {
   local user host
   user="$(id -un 2>/dev/null || whoami)"
@@ -57,11 +36,8 @@ caller_identity() {
 }
 
 # format_epoch_utc EPOCH_SECONDS
-# Renders EPOCH_SECONDS as an ISO-8601 UTC timestamp, for messages only (the
-# lock itself stores the raw epoch -- see format_lock_record). GNU date (the
-# CI runner, and a Linux Target) and BSD date (this ticket's own Mac) spell
-# "parse this epoch" differently, so this tries both and uses whichever the
-# local `date` understands.
+# Prints EPOCH_SECONDS as an ISO-8601 UTC time, for messages. Tries the GNU
+# date syntax first, then the BSD (macOS) one.
 format_epoch_utc() {
   local epoch="$1"
   date -u -d "@$epoch" '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null \
@@ -69,12 +45,9 @@ format_epoch_utc() {
 }
 
 # format_lock_record RUN_ID CALLER START_EPOCH TIMEOUT_SECONDS
-# The lock file's content: plain "KEY=value" lines, the same convention
-# judge.ps1's Format-ReadinessReport uses, so no JSON parser is needed on
-# either side. START_EPOCH is the caller's own wall clock at the moment the
-# lock was acquired (UTC seconds since the epoch); TIMEOUT_SECONDS is the
-# run's own --timeout, since that bounds how long the test step the lock
-# covers can legitimately run.
+# Prints the lock file's content as KEY=value lines. START_EPOCH is the
+# caller's clock (UTC seconds) when it took the lock. TIMEOUT_SECONDS is the
+# run's --timeout, the longest its test step can last.
 format_lock_record() {
   local run_id="$1" caller="$2" start_epoch="$3" timeout_seconds="$4"
   printf 'RUN_ID=%s\nCALLER=%s\nSTART_EPOCH=%s\nTIMEOUT_SECONDS=%s' \
@@ -82,11 +55,9 @@ format_lock_record() {
 }
 
 # parse_lock_record TEXT
-# Parses format_lock_record's own shape into the globals LOCK_RUN_ID,
-# LOCK_CALLER, LOCK_START_EPOCH and LOCK_TIMEOUT_SECONDS. Returns failure when
-# TEXT is empty, "LOCK_ABSENT" (lock_read's own marker for "no lock file") or
-# otherwise carries no RUN_ID= line -- the same "no verdict" contract
-# parse_readiness_report uses for check.sh.
+# Reads a lock record into LOCK_RUN_ID, LOCK_CALLER, LOCK_START_EPOCH and
+# LOCK_TIMEOUT_SECONDS. Fails when TEXT is empty, is "LOCK_ABSENT" (no lock
+# file), or has no RUN_ID= line.
 parse_lock_record() {
   local text="$1"
   LOCK_RUN_ID=""
@@ -110,31 +81,22 @@ parse_lock_record() {
 }
 
 # lock_is_stale START_EPOCH TIMEOUT_SECONDS NOW_EPOCH
-# True once NOW_EPOCH is more than TIMEOUT_SECONDS plus the 2-minute grace
-# period past START_EPOCH (ticket #33: "a lock is stale when it is older than
-# the timeout recorded in it plus 2 minutes; no live run can hold it that
-# long, because the Run command ends its own test step at the timeout").
+# True when the lock is older than TIMEOUT_SECONDS plus the grace period. No
+# live run holds it that long, because the Run command ends its own test step
+# at the timeout. The two epochs come from two callers' clocks. The grace
+# period absorbs a small difference between them.
 lock_is_stale() {
   local start_epoch="$1" timeout_seconds="$2" now_epoch="$3"
   (( now_epoch - start_epoch > timeout_seconds + LOCK_STALE_GRACE_SECONDS ))
 }
 
-# --- Target-touching primitives -----------------------------------------
-# lock_try_acquire, lock_read, release_lock, lock_force_release and
-# lock_end_stale_run are the only functions here that touch ssh or the
-# Target's filesystem/scheduled tasks. Every one of them is faked out in
-# tests/clicktest/lock_cmd_test.sh, the same way run_probe is faked for
-# cmd_check/cmd_run. NEEDS A TARGET TO VERIFY FOR REAL.
+# --- Functions that touch the Target ---
+# Tests replace these. See tests/clicktest/lock_cmd_test.sh.
 
 # lock_try_acquire TARGET CONTENT
-# Attempts to atomically create the lock file with CONTENT (lib/clicktest/
-# lock_acquire.ps1: [System.IO.File]::Open(..., CreateNew, ...) -- the same
-# "fails if it already exists" guarantee a POSIX open(O_CREAT|O_EXCL) gives,
-# so two runs racing for the lock cannot both create it). Prints
-# "LOCK_RESULT=acquired" on success, or "LOCK_RESULT=held" followed by the
-# existing lock's own content when another run already holds it, or
-# "LOCK_RESULT=error ..." when the attempt itself could not be made (e.g. the
-# Target is unreachable).
+# Creates the lock file with CONTENT, atomically (lock_acquire.ps1). Prints
+# "LOCK_RESULT=acquired", or "LOCK_RESULT=held" followed by the holder's
+# record, or "LOCK_RESULT=error ..." when the attempt could not be made.
 lock_try_acquire() {
   local target="$1" content="$2"
   local script
@@ -143,22 +105,16 @@ lock_try_acquire() {
 }
 
 # lock_read TARGET
-# Prints the lock file's content, or the literal "LOCK_ABSENT" when no lock
-# is held. Used by clicktest restore's refusal check and by run.sh's own
-# per-run folder cleanup (to spare the current holder's folder).
+# Prints the lock file's content, or "LOCK_ABSENT" when there is none.
 lock_read() {
   local target="$1"
   ssh_exec "$target" "if (Test-Path -LiteralPath '$LOCK_PATH') { Get-Content -LiteralPath '$LOCK_PATH' } else { Write-Output 'LOCK_ABSENT' }" 2>/dev/null
 }
 
 # release_lock TARGET RUN_ID
-# Removes the lock file, but only when it is still RUN_ID's own lock
-# (lib/clicktest/lock_release.ps1 checks the RUN_ID= line before deleting) --
-# a defensive check, not load-bearing in the common case, since by the time a
-# run releases its own lock no one else should have been able to acquire it.
-# Called once a run's test step has ended (promptly, so the next waiting run
-# is not held up by evidence copy-back -- see run.sh's _run_ssh_mode) and
-# again, harmlessly, from run.sh's EXIT trap as a safety net.
+# Removes the lock file if RUN_ID still owns it (lock_release.ps1). Safe to
+# call twice. run.sh calls it as soon as the test step ends, so the next run
+# does not wait for the Evidence copy, and again from its EXIT trap.
 release_lock() {
   local target="$1" run_id="$2"
   local script
@@ -167,22 +123,16 @@ release_lock() {
 }
 
 # lock_force_release TARGET
-# Removes the lock file unconditionally, whoever owns it. Used only when
-# taking over a stale lock (acquire_lock), right after lock_end_stale_run has
-# already ended the stale run's task and processes.
+# Removes the lock file, whoever owns it. Only for taking over a stale lock.
 lock_force_release() {
   local target="$1"
   ssh_exec "$target" "Remove-Item -LiteralPath '$LOCK_PATH' -Force -ErrorAction SilentlyContinue" >/dev/null 2>&1 || true
 }
 
 # lock_end_stale_run TARGET STALE_RUN_ID
-# Ends the stale run's task and processes (ticket #33: "the run that finds a
-# stale lock takes over: it ends the scheduled task and the processes of the
-# stale run, deletes that task"). Kills the still-live process tree before
-# ending the task, the same order run.sh's own timeout handling uses and
-# docs/adr/0003-run-over-ssh.md explains (schtasks /end alone does not reach
-# the dotnet/testhost descendants). Reuses run.sh's own naming helpers and
-# RUN_REMOTE_BASE_DIR, so run.sh must be sourced before this file.
+# Ends a stale run: kills its process tree, then ends and deletes its
+# scheduled tasks. The kill comes first because `schtasks /end` does not
+# reach the dotnet and testhost child processes.
 lock_end_stale_run() {
   local target="$1" stale_run_id="$2"
   local stale_pid_file="$RUN_REMOTE_BASE_DIR/$stale_run_id/pid.txt"
@@ -199,11 +149,8 @@ lock_end_stale_run() {
 }
 
 # run_cleanup_old_folders TARGET SPARE_RUN_IDS_CSV
-# Deletes per-run folders under RUN_REMOTE_BASE_DIR older than 24 hours,
-# except the ones named in SPARE_RUN_IDS_CSV (ticket #33: "folders older than
-# 24 hours are deleted at the start of a run, except the lock holder's").
-# Best-effort, like cleanup_run_remote_side: a cleanup failure never fails
-# the caller's own run.
+# Deletes per-run folders older than 24 hours, except the run ids listed
+# (run_cleanup.ps1). Callers ignore a failure.
 run_cleanup_old_folders() {
   local target="$1" spare_csv="$2"
   local script
@@ -211,25 +158,14 @@ run_cleanup_old_folders() {
   ssh_exec_script "$target" "$script"
 }
 
-# --- acquire_lock: the queue ---------------------------------------------
+# --- The queue ---
 
 # acquire_lock TARGET RUN_ID CALLER TIMEOUT_SECONDS WAIT_SECONDS
 #              [POLL_INTERVAL_SECONDS] [REPORT_INTERVAL_SECONDS]
-# Tries to acquire the lock, waiting out another run's hold and taking over a
-# stale one, per ticket #33:
-#   - A run that finds the lock taken waits and polls every 5 seconds. It
-#     prints one line when it starts to wait, naming the holder, and one
-#     line every 30 seconds after that.
-#   - It gives up after WAIT_SECONDS (returns 6, "the Target is busy").
-#   - A stale lock is taken over: the stale run's task and processes are
-#     ended, its lock is force-removed, and this run retries immediately.
-# POLL_INTERVAL_SECONDS and REPORT_INTERVAL_SECONDS default to the real
-# constants above; tests/clicktest/lock_cmd_test.sh overrides both with tiny
-# values so the waiting/reporting/giving-up paths can be exercised without a
-# real wait. Returns 0 once acquired, 6 once WAIT_SECONDS has elapsed, or 2
-# when the Target itself could not be reached to even attempt the lock (the
-# caller maps this to exit 3, the same "could not reach the Target" code the
-# Readiness check uses).
+# Takes the lock. Waits while another run holds it, and takes over a stale
+# one. Returns 0 when acquired, 6 when WAIT_SECONDS passed and the Target is
+# still busy, 2 when the Target could not be reached. Tests pass small
+# intervals so they do not really wait.
 acquire_lock() {
   local target="$1" run_id="$2" caller="$3" timeout_seconds="$4" wait_seconds="$5"
   local poll_interval_seconds="${6:-$LOCK_POLL_INTERVAL_SECONDS}"
@@ -259,9 +195,8 @@ acquire_lock() {
     local existing
     existing="$(tail -n +2 <<< "$result")"
     if ! parse_lock_record "$existing"; then
-      # Held a moment ago, gone by the time we read it back (the holder just
-      # released it). Retry straight away rather than waiting a full poll
-      # interval for a lock that may already be free.
+      # The holder released the lock between our attempt and our read of it.
+      # Retry at once.
       continue
     fi
 

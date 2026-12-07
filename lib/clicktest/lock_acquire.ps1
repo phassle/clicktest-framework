@@ -1,12 +1,8 @@
-# Atomically creates the lock file for the queue (ticket #50, Spec issue #40
-# "Several agents on one Target"). Rendered by lib/clicktest/lock.sh's
-# lock_try_acquire (token substitution via render_template) and run as a
-# plain SSH command -- no Desktop session is needed to create a file.
+# Creates the lock file for the queue. lock_try_acquire in lock.sh fills in
+# the LOCK_PATH and CONTENT tokens and sends this over SSH.
 #
-# [System.IO.File]::Open(..., CreateNew, ...) is the same "fails if the file
-# already exists" guarantee a POSIX open(O_CREAT|O_EXCL) gives: two runs
-# racing to create this file cannot both succeed, so the lock is atomic.
-# NEEDS A TARGET TO VERIFY FOR REAL -- see docs/adr/0007-queue-lock-and-isolation.md.
+# FileMode CreateNew fails when the file already exists, so two runs racing
+# for the lock cannot both create it.
 $LockPath = '{{LOCK_PATH}}'
 $Content = @'
 {{CONTENT}}

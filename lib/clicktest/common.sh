@@ -1,12 +1,9 @@
 #!/usr/bin/env bash
-# Shared helpers for the clicktest command: address parsing and target
-# resolution. Pure functions, with no network or process calls, so they are
-# unit-tested directly (see tests/clicktest/common_test.sh).
+# Shared helpers for the clicktest command: the Target address,
+# clicktest.config, and the only functions that call ssh, scp or PowerShell.
 
 # validate_address ADDRESS
-# Returns success when ADDRESS is exactly "local" or "ssh://user@host[:port]".
-# Per the Spec ("The Run command"), this is the only grammar a Target address
-# may take.
+# Succeeds when ADDRESS is exactly "local" or "ssh://user@host[:port]".
 validate_address() {
   local address="$1"
   [[ "$address" == "local" ]] && return 0
@@ -15,10 +12,8 @@ validate_address() {
 }
 
 # resolve_target TARGET_FLAG
-# Resolves the Target address: TARGET_FLAG (the --target value, empty string
-# if not given) wins over $CLICKTEST_TARGET. Exits 5 (the call is wrong) with
-# an error naming both ways to give a Target when neither is set, per the
-# Spec's acceptance criteria.
+# Prints the Target address. TARGET_FLAG (the --target value) wins over
+# $CLICKTEST_TARGET. Exits 5 when neither is set.
 resolve_target() {
   local target_flag="$1"
   if [[ -n "$target_flag" ]]; then
@@ -35,10 +30,8 @@ resolve_target() {
 }
 
 # load_clicktest_config FILE
-# Reads CLICKTEST_<NAME>=value lines from FILE (the repo's clicktest.config)
-# into the environment. A variable that is already set keeps its value, so
-# the caller's environment wins over the file. Other lines are ignored, and
-# so is a missing file.
+# Exports the CLICKTEST_<NAME>=value lines in FILE. A variable that is already
+# set keeps its value, so the environment wins. A missing file is fine.
 load_clicktest_config() {
   local file="$1" line key
   [[ -f "$file" ]] || return 0
@@ -50,16 +43,14 @@ load_clicktest_config() {
   done < "$file"
 }
 
-# --- Shared remote-execution primitives --------------------------------
-# Used by check.sh's run_probe and by run.sh's build/test/evidence steps.
-# Every one of these is the one place that touches ssh/scp/pwsh; nothing
-# else in this directory does, which is what lets the rest be unit-tested
-# without a Target (see tests/clicktest/*_test.sh, which fake these out the
-# same way check_test.sh already fakes run_probe).
+# --- Remote execution ---
+# Everything else reaches the Target through these functions, so tests can
+# replace them and run without a Target. Over ssh they assume the Target's
+# default SSH shell is Windows PowerShell (infra/azure/bootstrap.ps1 sets it).
 
 # parse_ssh_target TARGET
 # Splits "ssh://user@host[:port]" into the globals SSH_USER, SSH_HOST and
-# SSH_PORT (default 22). Call only once TARGET is known not to be "local".
+# SSH_PORT (default 22). Not for "local".
 parse_ssh_target() {
   local address="${1#ssh://}"
   local hostport="${address#*@}"
@@ -70,10 +61,8 @@ parse_ssh_target() {
 }
 
 # ssh_exec TARGET REMOTE_COMMAND
-# Runs REMOTE_COMMAND (a string that already fits as a single remote-shell
-# invocation, e.g. "schtasks /run /tn foo") against TARGET ("local" or
-# "ssh://user@host[:port]"), printing its combined stdout/stderr and
-# returning its exit status.
+# Runs a one-line PowerShell command on TARGET and returns its exit status.
+# For "local" it uses powershell, or pwsh when powershell is not installed.
 ssh_exec() {
   local target="$1" remote_command="$2"
   if [[ "$target" == "local" ]]; then
@@ -87,11 +76,9 @@ ssh_exec() {
 }
 
 # ssh_exec_script TARGET SCRIPT_TEXT
-# Like ssh_exec, but SCRIPT_TEXT is sent over stdin and run with
-# Invoke-Expression, for scripts too long or quote-heavy to pass as a single
-# -Command argument. Windows PowerShell 5.1 (the Target's default SSH shell)
-# ships with every Windows machine; PowerShell 7 (pwsh) does not, so this
-# targets "powershell" over ssh and falls back to "pwsh" only for "local".
+# Like ssh_exec, but sends SCRIPT_TEXT over stdin, so a long script needs no
+# command-line quoting. Over ssh it asks for "powershell" (Windows PowerShell
+# 5.1), which every Windows machine has. pwsh (PowerShell 7) may be missing.
 ssh_exec_script() {
   local target="$1" script_text="$2"
   local run_stdin='[Console]::In.ReadToEnd() | Invoke-Expression'
@@ -107,9 +94,7 @@ ssh_exec_script() {
 }
 
 # ssh_write_remote_file TARGET REMOTE_PATH CONTENT
-# Writes CONTENT (text) to REMOTE_PATH on TARGET, over stdin (the same
-# quoting-safe trick as ssh_exec_script, instead of embedding CONTENT in a
-# command-line argument).
+# Writes CONTENT to REMOTE_PATH on TARGET. CONTENT also travels over stdin.
 ssh_write_remote_file() {
   local target="$1" remote_path="$2" content="$3"
   local write_cmd="Set-Content -LiteralPath '$remote_path' -Value ([Console]::In.ReadToEnd()) -NoNewline"
@@ -125,13 +110,9 @@ ssh_write_remote_file() {
 }
 
 # ssh_send_archive TARGET REMOTE_DIR
-# Reads a tar archive from stdin and extracts it into REMOTE_DIR on TARGET.
-# This is the Spec's named fallback for the ssh:// fetch ("send the commit
-# with git archive over SSH"), used by run.sh unconditionally: in the
-# environment this was built in, SSH agent forwarding could not be verified
-# as working (no running ssh-agent, and this Mac's default key is not
-# accepted by GitHub) -- see docs/adr/0003-run-over-ssh.md. Only ssh:// mode
-# needs this, so there is no "local" branch here.
+# Extracts the tar archive on stdin into REMOTE_DIR on TARGET. The Run command
+# sends the commit this way (git archive), so the Target needs no GitHub
+# credentials. See docs/adr/0003-run-over-ssh.md. ssh:// only.
 ssh_send_archive() {
   local target="$1" remote_dir="$2"
   parse_ssh_target "$target"
@@ -139,8 +120,7 @@ ssh_send_archive() {
 }
 
 # scp_fetch_evidence TARGET REMOTE_PATH LOCAL_PATH
-# Copies REMOTE_PATH (a file or a directory) from TARGET down to LOCAL_PATH,
-# over the same ssh connection and credentials as every other call above.
+# Copies a file or directory from TARGET to LOCAL_PATH. ssh:// only.
 scp_fetch_evidence() {
   local target="$1" remote_path="$2" local_path="$3"
   parse_ssh_target "$target"

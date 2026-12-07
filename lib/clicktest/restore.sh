@@ -1,36 +1,13 @@
 #!/usr/bin/env bash
-# The `clicktest restore` subcommand (Spec issue #40, "The Target"; decided
-# in ticket #26; built in ticket #44, "Restore command, and leaving Remote
-# Desktop safely"). Moves a Desktop session to the console, re-runs the
-# Readiness check, and reboots the Target only if the check still fails.
-#
-# Requires common.sh (resolve_target, validate_address, ssh_exec,
-# ssh_exec_script) and check.sh (run_probe, parse_readiness_report) to
-# already be sourced, and CLICKTEST_LIB_DIR to point at this directory. The
-# functions below that touch ssh, tscon or shutdown are exercised against a
-# real Target by hand (no dependency-free unit test can stand in for one);
-# see tests/clicktest/restore_test.sh for cmd_restore's own decision logic,
-# which fakes them out the same way tests/clicktest/check_test.sh fakes
-# run_probe.
-#
-# `clicktest run` never calls anything in this file -- see
-# tests/clicktest/run_cmd_test.sh ("run never restores by itself"), which
-# pins that as Spec acceptance criterion #2.
-#
-# Ticket #50 adds the lock refusal: `clicktest restore` refuses while a live
-# lock is held, naming the holder, unless FORCE is given (`--force`, parsed
-# by clicktest's own CLI). Requires lock.sh (lock_read, parse_lock_record,
-# lock_is_stale) to already be sourced. An agent never passes --force on its
-# own -- the click-test skill (ticket #48, not this ticket) says so.
+# `clicktest restore`: moves the Desktop session to the console, re-runs the
+# Readiness check, and reboots the Target only if it is still not ready.
+# `clicktest run` never calls this. Needs common.sh, check.sh and lock.sh
+# sourced, and CLICKTEST_LIB_DIR set.
 
 # move_session_to_console TARGET
-# Runs lib/clicktest/restore_judge.ps1 (pure, parses `quser`-style text) plus
-# restore_probe.ps1 (the part that actually calls `quser`/`tscon.exe` on the
-# Target), via common.sh's ssh_exec_script. Best-effort: cmd_restore decides
-# whether the Target is ready by re-probing afterwards, not by this
-# function's own exit status, so a `tscon` call that errors (e.g. because the
-# session was already on the console) does not itself fail the restore.
-# NEEDS A TARGET TO VERIFY FOR REAL -- see docs/adr/0003-run-over-ssh.md.
+# Sends restore_judge.ps1 followed by restore_probe.ps1 to TARGET. They find
+# the Active session with quser and move it to the console with tscon. The
+# exit status does not matter: cmd_restore re-runs the Readiness check after.
 move_session_to_console() {
   local target="$1"
   local script
@@ -39,28 +16,21 @@ move_session_to_console() {
 }
 
 # reboot_target TARGET
-# The restore command's fallback (Spec/ticket #26: "reboots the Target only
-# if the check still fails"). `shutdown.exe` ships with every Windows
-# version, so this needs no extra tooling on the Target. NEEDS A TARGET TO
-# VERIFY FOR REAL.
+# Reboots TARGET. This is the fallback that works in practice: tscon issued
+# over SSH does not reconnect a disconnected session, and a reboot with
+# auto-logon does. See docs/adr/0003-run-over-ssh.md.
 reboot_target() {
   local target="$1"
   ssh_exec "$target" 'shutdown.exe /r /t 0 /f /c "clicktest restore: the Desktop session was still not ready after moving it to the console"'
 }
 
 # cmd_restore TARGET_FLAG [FORCE]
-# Implements `clicktest restore`. FORCE ("true"/"false", default "false") is
-# clicktest's own --force flag. Exit codes:
-#   0  the Target is now ready (it was already ready, or moving the session
-#      to the console fixed it)
-#   3  the Target could not be reached, or is still not ready after a reboot
-#      was issued (the reboot drops the SSH connection, so readiness cannot
-#      be confirmed synchronously -- run 'clicktest check' again once the
-#      Target is back)
-#   5  the call itself is wrong: a malformed address, or --target local
-#      (a local session has no Remote Desktop session to restore)
-#   6  the Target is busy: a live lock is held and FORCE was not given
-#      (ticket #50)
+# FORCE is "true" or "false" (the --force flag). Exit codes:
+#   0  the Target is ready, with or without the move
+#   3  the Target could not be reached, or a reboot was issued. The reboot
+#      drops the SSH connection, so run `clicktest check` again afterwards.
+#   5  the call is wrong: a malformed address, or --target local
+#   6  a live lock is held and FORCE is not "true"
 cmd_restore() {
   local target_flag="$1" force="${2:-false}"
   local target

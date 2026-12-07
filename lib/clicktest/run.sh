@@ -1,44 +1,24 @@
 #!/usr/bin/env bash
-# The `clicktest run` subcommand (Spec issue #40, "The Run command"; tickets
-# #43, #45). Both modes are built here: `ssh://` builds the caller's pushed
-# commit on the Target through a scheduled task (cmd_run -> _run_ssh_mode);
-# `local` builds and tests the caller's own checkout in place, with no
-# scheduled task, no fetch and no copy-back (cmd_run -> _run_local_mode). The
-# lock/queue across several agents on one Target (ticket #50) is out of
-# scope for ssh:// mode; this file keeps every run's own naming unique (the
-# run id) so that seam stays clean.
+# The Run command: `clicktest run`. Builds the app and runs the Click tests.
+#   ssh://  sends the pushed commit to the Target, builds it there, and runs
+#           the Click tests through a scheduled task (cmd_run -> _run_ssh_mode).
+#   local   builds and tests the caller's own checkout in place
+#           (cmd_run -> _run_local_mode).
 #
-# Requires common.sh (validate_address, resolve_target, ssh_exec,
-# ssh_exec_script, ssh_write_remote_file, ssh_send_archive,
-# scp_fetch_evidence) and check.sh (run_probe, parse_readiness_report) to
-# already be sourced, and CLICKTEST_LIB_DIR to point at this directory. The
-# functions that touch ssh, scp, schtasks or a Target's filesystem (ssh://
-# mode) or dotnet and a Desktop session (local mode) are exercised against a
-# real Target or a real Windows machine by hand (no dependency-free unit
-# test can stand in for one); see tests/clicktest/run_test.sh for the pure
-# helpers this file also defines, and tests/clicktest/run_cmd_test.sh /
-# run_local_cmd_test.sh for cmd_run's own branching with those functions
-# faked out, both unit-tested directly.
+# Needs common.sh and check.sh sourced first, and CLICKTEST_LIB_DIR pointing
+# at this directory. lock.sh is sourced after this file: it holds the lock
+# that queues several runs on one Target, used by ssh:// mode only.
 #
-# ssh:// mode's queue/lock across several agents on one Target (ticket #50)
-# lives in lock.sh, sourced after this file (it reuses RUN_REMOTE_BASE_DIR,
-# task_name_for_run, shot_task_name_for_run and remote_read_file, all defined
-# below). local mode never calls anything in lock.sh: _run_local_mode's own
-# body is the proof that it takes no lock.
+# Exit codes: 0 passed, 1 a Click test failed, 2 build failed, 3 Target not
+# ready or unreachable, 4 timed out, 5 bad arguments or preconditions,
+# 6 gave up waiting for a busy Target.
 
 readonly RUN_DEFAULT_TIMEOUT_SECONDS=600
 readonly RUN_POLL_INTERVAL_SECONDS=3
 readonly RUN_SHOT_WAIT_SECONDS=30
 readonly RUN_REMOTE_BASE_DIR='C:/clicktest/runs'
-# Ticket #50: the build step's own timeout. Before this ticket, a stuck
-# `dotnet restore`/`dotnet build` on the Target could hang a run forever --
-# unlike the test step, the build step had no timeout at all (found live
-# while proving the queue/lock; see docs/known-limitations.md and
-# docs/adr/0007-queue-lock-and-isolation.md). run_build.ps1 is given the same
-# budget as the run's own --timeout, kills the build's process tree if it
-# runs over, and signals that two ways: the sentinel exit code below (chosen
-# so it can never collide with a real dotnet/MSBuild exit code) and a marker
-# line in its output. build_timed_out (below) checks both.
+# run_build.ps1 signals a build timeout two ways: this exit code, which no
+# real dotnet exit code uses, and this marker line in its output.
 readonly RUN_BUILD_TIMEOUT_EXIT_CODE=124
 readonly RUN_BUILD_TIMEOUT_MARKER='CLICKTEST_BUILD_TIMED_OUT'
 # What to build and test comes from the repo's clicktest.config (or from
@@ -53,10 +33,8 @@ readonly RUN_TEST_FILTER="${CLICKTEST_FILTER:-}"
 readonly RUN_CLICKTESTS_PROJECT="${CLICKTEST_PROJECT:-}"
 
 # generate_run_id COMMIT_SHORT_SHA [TIMESTAMP] [RANDOM_SUFFIX]
-# The run id (Spec, "The Run command": "the UTC start time, the short commit
-# hash and four random characters"). TIMESTAMP and RANDOM_SUFFIX are
-# injectable so tests get a deterministic id; cmd_run calls this with only
-# COMMIT_SHORT_SHA, so both default to the real clock and real randomness.
+# The run id: UTC start time, short commit hash, four random characters.
+# The optional arguments let tests get a fixed id.
 generate_run_id() {
   local commit_short_sha="$1"
   local timestamp="${2:-$(date -u +%Y%m%dT%H%M%SZ)}"
@@ -64,32 +42,28 @@ generate_run_id() {
   echo "${timestamp}-${commit_short_sha}-${random_suffix}"
 }
 
-# run_id_random_suffix: four lowercase base36 characters ([a-z0-9]), enough
-# to keep two runs started in the same second apart.
+# run_id_random_suffix
+# Four characters from [a-z0-9]. Keeps two runs started in the same second apart.
 run_id_random_suffix() {
   LC_ALL=C tr -dc 'a-z0-9' < /dev/urandom 2>/dev/null | head -c 4
 }
 
 # validate_timeout_seconds VALUE
-# VALUE (the --timeout flag) must be a positive whole number of seconds.
+# True when VALUE is a positive whole number.
 validate_timeout_seconds() {
   [[ "$1" =~ ^[1-9][0-9]*$ ]]
 }
 
 # git_tree_is_dirty REPO_DIR
-# True when REPO_DIR's working tree has uncommitted changes, tracked or
-# untracked. The Spec requires this to stop a run before it touches the
-# Target, so that Evidence always belongs to a known commit.
+# True when REPO_DIR has uncommitted changes, tracked or untracked.
 git_tree_is_dirty() {
   local repo_dir="$1"
   [[ -n "$(git -C "$repo_dir" status --porcelain 2>/dev/null)" ]]
 }
 
 # resolve_commit_short REPO_DIR
-# The short commit hash for the run id (ticket #45: local mode still needs
-# one, but must not fail the whole run just because REPO_DIR has no git
-# history -- local mode tests the checkout as it is, uncommitted changes and
-# all). Falls back to "nogit" rather than erroring.
+# The short commit hash for the run id, or "nogit" when REPO_DIR has no git
+# history. local mode must not fail for that reason.
 resolve_commit_short() {
   local repo_dir="$1"
   local sha
@@ -102,19 +76,15 @@ resolve_commit_short() {
 }
 
 # git_commit_is_pushed COMMIT REPO_DIR
-# True when COMMIT is reachable from some branch on the "origin" remote --
-# i.e. it has been pushed, to any branch, not necessarily one named after the
-# caller's local branch.
+# True when COMMIT is on any branch of the "origin" remote.
 git_commit_is_pushed() {
   local commit="$1" repo_dir="$2"
   git -C "$repo_dir" branch -r --contains "$commit" 2>/dev/null | grep -q 'origin/'
 }
 
 # task_name_for_run RUN_ID / shot_task_name_for_run RUN_ID
-# The per-run scheduled task names (Spec: "created on every run under a
-# unique name"). Namespaced under "clicktest-" so they are easy to recognise
-# and clean up by hand if a run is ever interrupted before its own cleanup
-# runs.
+# The scheduled task names of one run. The "clicktest-" prefix makes
+# leftovers easy to find and delete by hand.
 task_name_for_run() {
   echo "clicktest-$1"
 }
@@ -124,11 +94,10 @@ shot_task_name_for_run() {
 }
 
 # schtasks_create_command TASK_NAME SCRIPT_PATH
-# The schtasks command line that creates a per-run task: "run only when the
-# user is logged on" (the InteractiveToken logon type, decided in ticket
-# #26), triggered on demand (a later `schtasks /run`, not the /st time)
-# rather than waiting for a schedule, and at the caller's own privilege level
-# -- no /RL and no /RU, so the task runs unelevated, as the Spec requires.
+# The schtasks command line that creates a task for SCRIPT_PATH. /it means
+# "run only when the user is logged on": only such a task reaches the Desktop
+# session. No /RL or /RU, so it runs unelevated. The /st time is never used:
+# the task is started with `schtasks /run`.
 schtasks_create_command() {
   local task_name="$1" script_path="$2"
   printf 'schtasks /create /tn %s /tr "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File %s" /sc once /st 23:59 /it /f' \
@@ -136,13 +105,8 @@ schtasks_create_command() {
 }
 
 # render_template_text CONTENT TOKEN=VALUE [TOKEN=VALUE ...]
-# The substitution render_template does, given CONTENT directly instead of
-# a file to read first -- the part render_template and explore.sh's
-# render_explore_script (which needs to combine two files' content before
-# substituting) both need. Prints the rendered text and returns success, or
-# returns failure (printing nothing) when a {{...}} placeholder is left
-# unresolved; the caller names the file in its own error message, since this
-# function never read one.
+# Prints CONTENT with every {{TOKEN}} replaced by its VALUE. Fails and prints
+# nothing when a {{...}} placeholder is left over.
 render_template_text() {
   local content="$1"
   shift
@@ -159,9 +123,8 @@ render_template_text() {
 }
 
 # render_template FILE TOKEN=VALUE [TOKEN=VALUE ...]
-# Reads FILE and replaces every {{TOKEN}} with its VALUE. Fails loudly if a
-# placeholder is left unresolved, rather than sending a half-filled template
-# to the Target.
+# render_template_text for the content of FILE. A leftover placeholder is an
+# error, so a half-filled script is never sent to the Target.
 render_template() {
   local file="$1"
   shift
@@ -174,21 +137,16 @@ render_template() {
 }
 
 # build_timed_out BUILD_STATUS BUILD_OUTPUT
-# True when the Target-side build step (run_build.ps1) hit its own timeout
-# and killed the build's process tree, rather than merely failing to build
-# (ticket #50). Checked two ways -- the sentinel exit code run_build.ps1
-# uses on a timeout and the marker line it also prints -- so a layer between
-# here and the Target that changed one signal without the other still gets
-# caught.
+# True when run_build.ps1 killed the build for running over its time limit,
+# as opposed to the build failing. Either signal is enough.
 build_timed_out() {
   local build_status="$1" build_output="$2"
   [[ "$build_status" -eq "$RUN_BUILD_TIMEOUT_EXIT_CODE" || "$build_output" == *"$RUN_BUILD_TIMEOUT_MARKER"* ]]
 }
 
 # remote_path_exists TARGET PATH
-# True when PATH exists on TARGET. Used to poll for the exit-code file and
-# the screenshot's done marker, both written by a scheduled task running
-# inside the Desktop session.
+# True when PATH exists on TARGET. Used to poll for files a scheduled task
+# writes when it is done.
 remote_path_exists() {
   local target="$1" path="$2"
   local answer
@@ -197,18 +155,15 @@ remote_path_exists() {
 }
 
 # remote_read_file TARGET PATH
-# Reads a small text file from the Target (e.g. the exit-code file or the
-# pid file), stripping the CRLF a Windows Target ends its lines with.
+# Prints a small text file from the Target, without its CRLF line ending.
 remote_read_file() {
   local target="$1" path="$2"
   ssh_exec "$target" "Get-Content -LiteralPath '$path'" 2>/dev/null | tr -d '\r\n'
 }
 
 # cleanup_run_remote_side TARGET REMOTE_DIR [TASK_NAME] [SHOT_TASK_NAME]
-# Best-effort cleanup: ends and deletes the per-run scheduled task(s) and
-# removes the per-run folder. Never fails the caller's own exit code --
-# "clean up your scheduled tasks, processes and folders" is a courtesy to
-# other agents sharing the Target, not a condition of the run's own result.
+# Ends and deletes the run's scheduled tasks and removes its folder on the
+# Target. Best effort: a failure here never changes the run's exit code.
 cleanup_run_remote_side() {
   local target="$1" remote_dir="$2" task_name="${3:-}" shot_task_name="${4:-}"
   if [[ -n "$task_name" ]]; then
@@ -223,26 +178,11 @@ cleanup_run_remote_side() {
 }
 
 # finish_run EXIT_CODE EVIDENCE_DIR RUN_ID [WRITE_EXIT_CODE_FILE]
-# The common last step of every ssh:// and local mode exit path once
-# EVIDENCE_DIR exists (exit 5's precondition failures -- a malformed
-# address, a dirty tree, an unpushed commit -- exit before EVIDENCE_DIR is
-# created, so they call this at all, and print no Evidence line, which is
-# unchanged by this helper existing). Writes EXIT_CODE into
-# EVIDENCE_DIR/exit-code, so a later reader of just that folder knows how
-# the run ended without re-parsing stdout/stderr, then prints the
-# "Evidence: evidence/<run-id>" line every caller is told to watch for, then
-# exits. Each call site still prints its own message (if any) to stderr (or
-# tees it into evidence/<run-id>/not-ready.txt) beforehand; this only ends
-# the run.
-#
-# WRITE_EXIT_CODE_FILE defaults to "true". Three exit-3 paths pass "false":
-# sending the commit to the Target failing, the Readiness probe itself
-# failing, and the Target reporting not-ready. None of them wrote
-# evidence/exit-code before this helper existed either -- carried over
-# as-is rather than quietly starting to, since this ticket's only job is to
-# deduplicate the existing block, not change what it does. The timeout path
-# also passes "false": _run_handle_timeout already wrote the file itself,
-# before this is called.
+# Ends a run: writes EXIT_CODE to EVIDENCE_DIR/exit-code, prints the
+# "Evidence: evidence/<run-id>" line and exits. Pass "false" as the fourth
+# argument to skip the exit-code file. The exit-3 paths that write
+# not-ready.txt do that, and so does the test timeout path, which has already
+# written the file.
 finish_run() {
   local code="$1" evidence_dir="$2" run_id="$3" write_exit_code_file="${4:-true}"
   if [[ "$write_exit_code_file" == "true" ]]; then
@@ -253,11 +193,9 @@ finish_run() {
 }
 
 # cmd_run TARGET_FLAG TIMEOUT_FLAG WAIT_FLAG [REPO_DIR]
-# Implements `clicktest run`. REPO_DIR defaults to the current directory;
-# tests that exercise the preconditions override it with a throwaway repo.
-# WAIT_FLAG (--wait, minutes) only matters in ssh:// mode: it overrides how
-# long a run waits for a busy Target before giving up with exit 6 (ticket
-# #50). local mode takes no lock, so it never consults WAIT_FLAG at all.
+# `clicktest run`. Checks the arguments and preconditions, then hands over to
+# the mode's own function. WAIT_FLAG (minutes to wait for a busy Target) only
+# applies to ssh:// mode. REPO_DIR defaults to the current directory.
 cmd_run() {
   local target_flag="$1" timeout_flag="$2" wait_flag="$3" repo_dir="${4:-.}"
 
@@ -284,9 +222,8 @@ cmd_run() {
   fi
 
   if [[ "$target" == "local" ]]; then
-    # Ticket #45: local mode tests the caller's checkout as it is, uncommitted
-    # changes included (Spec, "The two modes"), so the dirty-tree/unpushed-
-    # commit preconditions below are ssh:// mode's alone and do not apply.
+    # local mode tests the checkout as it is, so the dirty-tree and pushed-
+    # commit checks below do not apply.
     _run_local_mode "$timeout_seconds" "$repo_dir"
     return
   fi
@@ -316,17 +253,10 @@ cmd_run() {
 }
 
 # _run_ssh_mode TARGET TIMEOUT_SECONDS COMMIT REPO_DIR WAIT_SECONDS
-# The ssh:// mode body of cmd_run, split out so cmd_run's preconditions (and
-# its exit-5 paths, which never touch the Target) stay easy to read above.
-#
-# Ticket #50 reordered this from how tickets #43/#45 left it: fetching and
-# building happen first, with no lock held, so they can overlap another
-# run's test step (ticket #33's decision; measured against the real Target
-# -- see docs/adr/0007-queue-lock-and-isolation.md for what overlapping a
-# build with another run's Click test showed). The lock is acquired only for
-# the test step, and the Readiness check runs *after* the lock is taken
-# (Spec acceptance criterion: "a check never judges a desktop that another
-# run is using").
+# The ssh:// mode run. Sending the commit and building need no Desktop
+# session, so they happen without the lock and can overlap another run's
+# test step. The lock is held for the Readiness check and the test step only.
+# See docs/adr/0007-queue-lock-and-isolation.md.
 _run_ssh_mode() {
   local target="$1" timeout_seconds="$2" commit="$3" repo_dir="$4" wait_seconds="$5"
 
@@ -344,20 +274,10 @@ _run_ssh_mode() {
 
   local remote_dir="$RUN_REMOTE_BASE_DIR/$run_id"
   local run_task_name="" shot_task_name=""
-  # The EXIT trap below reads plain (non-local) _RUN_EXIT_* variables, which
-  # _run_exit_cleanup (defined further down) uses, rather than reading
-  # "$target"/"$run_id"/etc. as local variables directly from the trap
-  # string. Measured difference between bash versions while building this
-  # ticket: a trap string that names a *local* variable can find it merely
-  # unset on one bash (silently skipping the safety-net release, since
-  # `set -u` turns that into an error inside the trap) while the same trap
-  # finds it still bound on another -- see docs/adr/0007-queue-lock-and-
-  # isolation.md. Plain variables read the same way on every bash tested.
-  # release_lock itself is a safety net here: the normal/timeout paths below
-  # also release the lock explicitly, right after the test step ends, so a
-  # waiting run is not held up by evidence copy-back; the trap calling it
-  # again afterward on a lock this run no longer holds is a harmless no-op
-  # (lock_release.ps1 only removes a lock that is still RUN_ID's own).
+  # The EXIT trap reads these plain globals, not the locals above: whether a
+  # trap can still see a function's locals differs between bash versions.
+  # The trap is the safety net. The normal paths release the lock themselves
+  # as soon as the test step ends.
   _RUN_EXIT_TARGET="$target"
   _RUN_EXIT_RUN_ID="$run_id"
   _RUN_EXIT_REMOTE_DIR="$remote_dir"
@@ -365,9 +285,8 @@ _run_ssh_mode() {
   _RUN_EXIT_SHOT_TASK_NAME=""
   trap '_run_exit_cleanup' EXIT
 
-  # --- Per-run folder cleanup (ticket #50): spare whoever currently holds
-  # the lock (if anyone), delete every other folder older than 24 hours.
-  # Runs before the fetch, needs no lock of its own, and never fails the run.
+  # --- Delete run folders older than 24 hours, except this run's and the
+  # lock holder's. Never fails the run.
   local spare_ids="$run_id"
   local existing_lock
   existing_lock="$(lock_read "$target" 2>/dev/null)" || existing_lock=""
@@ -378,23 +297,15 @@ _run_ssh_mode() {
   ssh_exec "$target" "New-Item -ItemType Directory -Force -Path '$remote_dir' | Out-Null" >/dev/null
   run_cleanup_old_folders "$target" "$spare_ids" >/dev/null 2>&1 || true
 
-  # --- Fetch the caller's commit onto the Target (outside the lock). The
-  # Spec's default is to forward the caller's SSH agent so the Target can
-  # `git fetch`; this was tested and does not work in the environment this
-  # ticket was built in (no running ssh-agent, and this Mac's default key is
-  # not accepted by GitHub), so the Spec's named fallback is used
-  # unconditionally instead: send the commit with `git archive` over SSH.
-  # See docs/adr/0003-run-over-ssh.md.
+  # --- Send the commit to the Target with `git archive` over SSH. The Target
+  # then needs no GitHub credentials. See docs/adr/0003-run-over-ssh.md.
   if ! (git -C "$repo_dir" archive --format=tar "$commit" | ssh_send_archive "$target" "$remote_dir"); then
     echo "Could not send commit $commit_short to the Target at '$target'." | tee "$evidence_dir/not-ready.txt" >&2
     finish_run 3 "$evidence_dir" "$run_id" false
   fi
 
-  # --- Build. No Desktop session is needed for this, so it runs as a plain
-  # SSH command, not a scheduled task. Given the same budget as the run's own
-  # --timeout (ticket #50: the build used to have no timeout of its own at
-  # all -- see build_timed_out's own comment and docs/adr/0007-queue-lock-
-  # and-isolation.md).
+  # --- Build, as a plain SSH command. It gets the same time limit as the
+  # test step.
   local build_script
   build_script="$(render_template "$CLICKTEST_LIB_DIR/run_build.ps1" \
     "REMOTE_DIR=$remote_dir" "SLN_NAME=$RUN_SLN_NAME" "BUILD_TIMEOUT_SECONDS=$timeout_seconds" \
@@ -410,9 +321,8 @@ _run_ssh_mode() {
     finish_run 2 "$evidence_dir" "$run_id"
   fi
 
-  # --- Lock (ticket #50): acquired just before the test step, held only for
-  # it. Waits out another run's hold (printing who holds it, per the Spec),
-  # takes over a stale one, or gives up after WAIT_SECONDS with exit 6.
+  # --- Take the lock. Waits for a run that holds it, takes over a stale one,
+  # or gives up after WAIT_SECONDS with exit 6.
   local lock_status=0
   acquire_lock "$target" "$run_id" "$caller" "$timeout_seconds" "$wait_seconds" || lock_status=$?
   if [[ "$lock_status" -eq 6 ]]; then
@@ -421,14 +331,9 @@ _run_ssh_mode() {
     finish_run 3 "$evidence_dir" "$run_id"
   fi
 
-  # --- Readiness check, now that the lock is held (Spec acceptance
-  # criterion: "the Readiness check runs after the lock is taken, so a check
-  # never judges a desktop that another run is using"), naming the restore
-  # command when the Desktop session is specifically disconnected. Exiting
-  # here fires the EXIT trap immediately (there is no evidence copy-back in
-  # between, unlike the test-step paths further down), which releases the
-  # lock: a Target that is not ready should not stay blocked for another run
-  # that might find it ready.
+  # --- Readiness check, after the lock is taken, so it never judges a
+  # Desktop session another run is using. A failure here exits, and the EXIT
+  # trap releases the lock.
   local report probe_status=0
   report="$(run_probe "$target")" || probe_status=$?
   if ! parse_readiness_report "$report"; then
@@ -453,9 +358,8 @@ _run_ssh_mode() {
   fi
 
   # --- Test. Only this step needs the Desktop session, so only this step
-  # goes through a scheduled task (Spec: "Only the test step goes through the
-  # task"). A small wrapper writes the test output to a log and the exit
-  # code to a file; the Run command waits for that file.
+  # runs through a scheduled task. The wrapper writes the test output to a
+  # log and its exit code to a file, and the loop below waits for that file.
   local evidence_subdir="$remote_dir/evidence"
   local trx_dir="$remote_dir/trx"
   local output_log="$remote_dir/output.log"
@@ -490,21 +394,13 @@ _run_ssh_mode() {
       "$run_task_name" "$pid_file" "$output_log"
     shot_task_name="$(shot_task_name_for_run "$run_id")"
     _RUN_EXIT_SHOT_TASK_NAME="$shot_task_name"
-    # The test step has ended (killed and the task ended, above), so the
-    # lock is released now rather than waiting for evidence copy-back. The
-    # EXIT trap calls release_lock again at process exit regardless -- a
-    # harmless no-op repeat once this run no longer owns the lock.
+    # The test step is over, so release the lock before exiting.
     release_lock "$target" "$run_id" >/dev/null 2>&1 || true
     finish_run 4 "$evidence_dir" "$run_id" false
   fi
 
-  # --- Completed within the timeout: release the lock immediately (the test
-  # step has ended), then collect Evidence and map the wrapper's own exit
-  # code (0 = every Click test passed, else 1). Evidence copy-back needs no
-  # Desktop session, so it is deliberately left outside the lock, the same
-  # way fetching and building are (ticket #33's decision). The EXIT trap
-  # calls release_lock again at process exit regardless -- a harmless no-op
-  # repeat once this run no longer owns the lock.
+  # --- Finished in time. Release the lock first: copying Evidence back needs
+  # no Desktop session, and a waiting run should not wait for it.
   local test_exit
   test_exit="$(remote_read_file "$target" "$exitcode_file")"
   release_lock "$target" "$run_id" >/dev/null 2>&1 || true
@@ -520,13 +416,8 @@ _run_ssh_mode() {
 }
 
 # _run_exit_cleanup
-# The EXIT trap's own body (ticket #50). Reads the plain (non-local)
-# _RUN_EXIT_* variables _run_ssh_mode mirrors its own locals into, rather
-# than the trap string reading those locals directly -- see _run_ssh_mode's
-# own comment, by its `trap` line, for why. Runs once per process exit, for
-# every ssh:// mode exit path (including the exit-5/2/3 paths that run
-# before the lock is ever acquired, where release_lock's own no-op-if-not-
-# owner check makes this a harmless call).
+# The EXIT trap of ssh:// mode: releases the lock and cleans up on the
+# Target. release_lock does nothing when this run does not hold the lock.
 _run_exit_cleanup() {
   release_lock "$_RUN_EXIT_TARGET" "$_RUN_EXIT_RUN_ID" >/dev/null 2>&1 || true
   cleanup_run_remote_side "$_RUN_EXIT_TARGET" "$_RUN_EXIT_REMOTE_DIR" "$_RUN_EXIT_TASK_NAME" "$_RUN_EXIT_SHOT_TASK_NAME"
@@ -534,11 +425,10 @@ _run_exit_cleanup() {
 
 # _run_handle_timeout TARGET REMOTE_DIR RUN_ID EVIDENCE_DIR TIMEOUT_SECONDS
 #                      TASK_NAME PID_FILE OUTPUT_LOG
-# On a timeout (Spec: "the run takes a screenshot of the desktop, ends the
-# task and its processes, and exits with 4"): the screenshot is taken by its
-# own short-lived scheduled task, because only a task running inside the
-# Desktop session can see the screen -- the SSH session polling for the
-# exit-code file cannot.
+# On a timeout: takes a screenshot of the desktop, kills the test processes,
+# ends the task and copies the screenshot and the output log back. The
+# screenshot needs its own scheduled task, because an SSH session cannot see
+# the Desktop session's screen.
 _run_handle_timeout() {
   local target="$1" remote_dir="$2" run_id="$3" evidence_dir="$4" timeout_seconds="$5"
   local task_name="$6" pid_file="$7" output_log="$8"
@@ -562,15 +452,9 @@ _run_handle_timeout() {
     shot_waited=$((shot_waited + 1))
   done
 
-  # Kill the process tree *before* ending the task, not after: `schtasks
-  # /end` kills only the task's own directly-launched process (the
-  # PowerShell host running run_wrapper.ps1), not its dotnet/testhost
-  # descendants. Ending the task first was tried and measured live (ticket
-  # #43): it let `taskkill /PID <pid> /T /F` run against an already-dead
-  # parent, which silently failed to reach the grandchildren, so a hung
-  # dotnet/testhost pair outlived the "killed" run until its own sleep
-  # happened to finish minutes later. Killing the still-live tree first,
-  # then ending/deleting the task, does not have that race.
+  # Kill the process tree before ending the task. `schtasks /end` kills only
+  # the wrapper's PowerShell, and with that parent gone `taskkill /T` no
+  # longer finds the dotnet and testhost processes under it.
   local pid
   pid="$(remote_read_file "$target" "$pid_file")"
   if [[ -n "$pid" ]]; then
@@ -587,9 +471,8 @@ _run_handle_timeout() {
 
 # _run_collect_evidence TARGET REMOTE_EVIDENCE_DIR REMOTE_TRX_DIR
 #                        REMOTE_OUTPUT_LOG LOCAL_EVIDENCE_DIR
-# Copies a completed run's Evidence back into the caller's checkout, flat
-# (screenshots and the TRX report directly under evidence/<run-id>/, not
-# nested under an extra nested-remote-path directory of their own).
+# Copies a finished run's Evidence, TRX report and output log into
+# LOCAL_EVIDENCE_DIR, flat, without the remote folder names.
 _run_collect_evidence() {
   local target="$1" remote_evidence_dir="$2" remote_trx_dir="$3" remote_output_log="$4" local_evidence_dir="$5"
 
@@ -608,17 +491,13 @@ _run_collect_evidence() {
   scp_fetch_evidence "$target" "$remote_output_log" "$local_evidence_dir/output.log" >/dev/null 2>&1 || true
 }
 
-# --- local mode (ticket #45) ---------------------------------------------
-# The caller is already in a Desktop session (a developer's own Windows PC,
-# or the hosted runner's own interactive desktop -- see docs/known-
-# limitations.md), so none of ssh:// mode's machinery applies: no probe, no
-# scheduled task, no fetch and no copy-back. Evidence is written straight
-# into the caller's own evidence/<run-id>/. Ticket #50: the caller already
-# owns the machine outright, so _run_local_mode below never calls anything
-# in lock.sh -- that is itself the proof that local mode takes no lock.
+# --- local mode ------------------------------------------------------------
+# The caller is already in a Desktop session on a Windows machine. So there
+# is no Readiness check, no scheduled task, no lock and nothing to copy back:
+# Evidence is written straight into evidence/<run-id>/.
 
 # _run_local_mode TIMEOUT_SECONDS REPO_DIR
-# The local-mode body of cmd_run.
+# The local mode run: build, test, map the result to an exit code.
 _run_local_mode() {
   local timeout_seconds="$1" repo_dir="$2"
 
@@ -658,11 +537,8 @@ _run_local_mode() {
 }
 
 # run_local_build REPO_DIR SLN_NAME
-# Restores and builds SLN_NAME in REPO_DIR directly (no ssh: the caller is
-# the Target). Prints the combined build output and returns its exit status.
-# The one place local mode's build step touches `dotnet`; overridden by a
-# fake in tests, the same way run_probe is for ssh:// mode's readiness
-# precheck. Needs a real .NET SDK to verify for real.
+# Restores and builds SLN_NAME in REPO_DIR. Prints the build output and
+# returns dotnet's exit status. Tests replace this function with a fake.
 run_local_build() {
   local repo_dir="$1" sln_name="$2"
   (
@@ -678,44 +554,13 @@ run_local_build() {
 }
 
 # run_local_test REPO_DIR PROJECT_PATH TEST_FILTER EVIDENCE_DIR OUTPUT_LOG TIMEOUT_SECONDS
-# Runs the Click tests directly, with CLICKTEST_EVIDENCE_DIR set so the test
-# project writes its screenshots and tree dumps straight into EVIDENCE_DIR
-# (the same flat layout ssh:// mode collects into). Writes combined
-# stdout/stderr to OUTPUT_LOG. Enforces TIMEOUT_SECONDS itself -- unlike
-# ssh:// mode, there is no remote exit-code file to poll for -- and returns
-# 124 (the same convention GNU coreutils' timeout(1) uses) if it is
-# exceeded, after killing the test process tree and capturing a desktop
-# screenshot the same way ssh:// mode's timeout path does (reusing
-# run_screenshot.ps1 through ssh_exec_script's own "local" branch).
+# Runs the Click tests of one project, with output in OUTPUT_LOG. Returns
+# dotnet's exit status, or 124 on a timeout, after killing the test processes
+# and taking a screenshot. Tests replace this function with a fake.
 #
-# PROJECT_PATH names the Click test project directly (RUN_CLICKTESTS_PROJECT),
-# not the whole solution -- ticket 47, found live: a solution-level
-# `dotnet test <sln>` runs every test project in the solution as its own
-# vstest invocation, one after another, each one writing to the *same*
-# --logger trx filename in the same --results-directory, so only the *last*
-# project's results survive; `dotnet test` still exits 0 when this happens,
-# since "0 executed, 0 failed" reads as a pass. Naming one project directly
-# means there is only ever one vstest invocation here, so this race cannot
-# happen. See docs/known-limitations.md and docs/adr/0008-pr-comment-per-scenario.md.
-#
-# --results-directory is deliberately a throwaway directory, not
-# EVIDENCE_DIR itself: confirmed live on the hosted runner while building
-# this ticket, vstest *relocates* any file a test attaches with
-# TestContext.AddTestAttachment (the Click test's screenshot and UI tree
-# dump) into its own nested attachment folder under --results-directory --
-# not a copy, a move, and it does this regardless of where the file was
-# originally written. Pointing --results-directory straight at EVIDENCE_DIR
-# nests the screenshot under an extra attachment-folder path instead of
-# leaving it flat; pointing it somewhere else entirely and only copying the
-# lone *.trx file back, as a first attempt here did, is worse -- it silently
-# discards the screenshot along with the rest of that throwaway directory.
-# _run_local_collect_trx below moves *everything* vstest wrote back up into
-# EVIDENCE_DIR, nested attachment folder and all, so nothing is lost even
-# though the exact path is not perfectly flat.
-#
-# The one place local mode's test step touches `dotnet` and the Desktop
-# session; overridden by a fake in tests. Needs a real Windows Desktop
-# session to verify for real.
+# --results-directory is a temporary folder, not EVIDENCE_DIR: vstest moves
+# every file a test attaches into a nested folder under it. Everything in
+# that folder is moved into EVIDENCE_DIR afterwards, so nothing is lost.
 run_local_test() {
   local repo_dir="$1" project_path="$2" test_filter="$3" evidence_dir="$4" output_log="$5" timeout_seconds="$6"
 
@@ -761,11 +606,8 @@ run_local_test() {
 }
 
 # _run_local_collect_trx TRX_DIR EVIDENCE_DIR
-# Moves everything vstest wrote into its own throwaway results directory
-# (the .trx report, and any TestContext.AddTestAttachment file vstest chose
-# to relocate there -- see run_local_test's own comment) up into
-# EVIDENCE_DIR, so nothing it collected is lost even when vstest nests an
-# attachment under its own extra folder rather than leaving it flat.
+# Moves everything vstest wrote in TRX_DIR (the TRX report and any attached
+# files) into EVIDENCE_DIR.
 _run_local_collect_trx() {
   local trx_dir="$1" evidence_dir="$2"
   [[ -d "$trx_dir" ]] || return 0
@@ -773,12 +615,9 @@ _run_local_collect_trx() {
 }
 
 # _run_local_kill_test_tree PID
-# Ends PID and its descendants (dotnet spawns its own testhost process,
-# which a plain `kill` on the bash job's pid would not reach) -- the same
-# "kill the still-live tree first" lesson ssh:// mode's ADR records for its
-# own timeout path. `taskkill` is Windows-only, which is fine: local mode
-# only ever runs on a Windows machine (Spec: "local mode must work on a
-# Windows machine").
+# Kills PID and its child processes. dotnet starts a separate testhost
+# process that a plain `kill` would leave running. taskkill is Windows-only,
+# and so is local mode.
 _run_local_kill_test_tree() {
   local pid="$1"
   taskkill //PID "$pid" //T //F >/dev/null 2>&1 || true

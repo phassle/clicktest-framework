@@ -1,43 +1,23 @@
-# Builds the commit `clicktest run` sent to the Target (ticket #43). Rendered
-# by lib/clicktest/run.sh (token substitution via render_template) and run as
-# a plain SSH command, not a scheduled task: the build needs no Desktop
-# session, only the test step does (see run_wrapper.ps1).
+# The build step of `clicktest run` in ssh:// mode. run.sh fills in the
+# placeholders and runs this on the Target as a plain SSH command: a build
+# needs no Desktop session.
 #
-# Ticket #50: the build has its own time limit (BUILD_TIMEOUT_SECONDS, the
-# same value as `clicktest run`'s own --timeout), separate from the test
-# step's -- a stuck `dotnet restore`/`dotnet build` used to be able to hang a
-# run forever, with nothing to kill it (found live while proving the queue;
-# see docs/known-limitations.md and docs/adr/0007-queue-lock-and-isolation.md
-# for what was measured, including a first implementation's own bug). Each
-# phase (restore, then build) gets its own remaining share of the budget,
-# tracked with a Stopwatch; a phase that runs over it is killed by its
-# *process tree* (`taskkill /T /F`, not Stop-Process, which would leave
-# MSBuild/VBCSCompiler children running -- dotnet's build-server processes do
-# not die with their parent). On a timeout this prints BUILD_TIMEOUT_MARKER
-# and exits BUILD_TIMEOUT_EXIT_CODE, a sentinel distinct from any real
-# dotnet/MSBuild exit code, so run.sh's build_timed_out can tell "the build
-# timed out" apart from "the build failed".
-#
-# Invoke-TimedStep starts each phase with the raw .NET
-# [System.Diagnostics.Process]::Start(), not the Start-Process *cmdlet* --
-# measured live against the real Target: Start-Process -PassThru combined
-# with -RedirectStandardOutput/-RedirectStandardError returned a Process
-# object whose .ExitCode came back empty even once the process had plainly
-# finished (confirmed by -HasExited and by its full output already sitting in
-# the redirected file), which made every build -- including a fast,
-# successful one -- look like a timeout. cmd.exe is used only to perform the
-# output/error redirection to a file at the shell level (`> file 2>&1`), so
-# PowerShell's own stream-redirection plumbing is not involved at all; the
-# raw Process object this returns reports both HasExited and ExitCode
-# correctly. No window ever appears either way (CreateNoWindow): the whole
-# point of ticket #50 is that a build must never show anything on, or
-# otherwise disturb, the Desktop session another run's Click test may be
-# using at the same moment.
+# Restore and build share one time limit. A step that runs over it is killed
+# with its whole process tree, because dotnet's build servers outlive their
+# parent. The script then prints the timeout marker and exits with the
+# timeout exit code, so run.sh can tell a timeout from a failed build.
 Set-Location '{{REMOTE_DIR}}'
 
 $timeoutSeconds = {{BUILD_TIMEOUT_SECONDS}}
 $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 
+# Invoke-TimedStep -CommandLine -RemainingSeconds -OutLog
+# Runs CommandLine through cmd.exe with its output in OutLog. Returns the
+# exit code, or $null when the step was killed for running over its time.
+# Uses Process.Start, not Start-Process: with redirected output, the
+# Start-Process cmdlet can return an empty ExitCode for a finished process.
+# CreateNoWindow keeps the build off the Desktop session, where another
+# run's Click test may be working.
 function Invoke-TimedStep {
   param(
     [string]$CommandLine,
@@ -49,13 +29,8 @@ function Invoke-TimedStep {
   $psi.Arguments = "/c $CommandLine > `"$OutLog`" 2>&1"
   $psi.UseShellExecute = $false
   $psi.CreateNoWindow = $true
-  # Set-Location above only moves *PowerShell's own* current location; a
-  # process started directly via [System.Diagnostics.Process]::Start (as
-  # opposed to the Start-Process cmdlet, which is PowerShell-aware) inherits
-  # [Environment]::CurrentDirectory instead, which Set-Location does not
-  # change -- measured live against the real Target: that stayed the SSH
-  # session's own home directory, so dotnet looked for '{{SLN_NAME}}' in the
-  # wrong place. WorkingDirectory must be set explicitly.
+  # Set-Location does not change the working directory of a process started
+  # with Process.Start, so it is set here.
   $psi.WorkingDirectory = '{{REMOTE_DIR}}'
 
   $proc = [System.Diagnostics.Process]::Start($psi)
