@@ -266,7 +266,7 @@ flowchart LR
 
 ## Try what exists
 
-The full setup, step by step (for a person or an agent), is [`docs/tutorial.md`](docs/tutorial.md): first on your own Windows machine, then with a Target in Azure (from a Mac or a Windows machine), the Outer loop, the agent on the Target, and another app.
+The full setup, step by step (for a person or an agent), is [`docs/tutorial.md`](docs/tutorial.md): first on your own Windows machine, then with a Target in Azure (from a Mac or a Windows machine), the Outer loop, the agent on the Target, and another app. An agent can walk you through it: the [`setup-clicktest`](.agents/skills/setup-clicktest/SKILL.md) skill.
 
 Check that a Target can run Click tests:
 

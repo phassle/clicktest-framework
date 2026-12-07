@@ -10,4 +10,5 @@ Each Scenario is verified by exactly one Click test, in addition to the unit tes
 - `bash tests/run.sh` — the bash/PowerShell unit tests, under `tests/clicktest/` and `tests/azure/`.
 - `dotnet test` — the C# unit tests, under `tests/FrontDesk.Core.Tests/` and `tests/PrComment.Core.Tests/`.
 - `./clicktest`, with `CLICKTEST_TARGET` (or `--target`) naming the Target — the Run command: builds the app and runs the Click tests.
+- The `setup-clicktest` skill — set up Click tests from nothing to a green `./clicktest run`: tools, logins, a Target, `clicktest.config`, a new app.
 - The `click-test` skill — how to explore the running app, find elements by `AutomationId`, and write and run the Click test for a Scenario.
