@@ -126,7 +126,7 @@ jobs:
         shell: bash
         run: |
           mv evidence evidence-bash-engine
-          CLICKTEST_ENGINE=ps bash ./clicktest run --target local
+          CLICKTEST_ENGINE="ps" bash ./clicktest run --target local
 
       - name: Upload the PowerShell engine's Evidence
         if: always() && steps.ps-engine.outcome != 'skipped'
