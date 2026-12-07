@@ -14,11 +14,16 @@ namespace PrComment;
 /// Exit codes (distinct from clicktest run's -- this script reports on a
 /// run that already happened, it does not run the Click tests itself):
 ///   0  Comment posted/updated; no Scenario is bound to more than one test.
+///      Also when no Spec is linked to the pull request (none of its
+///      closed/mentioned issues is a Spec or the child of one, or it
+///      mentions none): a PR that touches no Spec is normal, and failing
+///      Click tests already fail the job through `clicktest run` itself.
+///      Then the comment says so instead of listing Scenarios, and
+///      --page-only writes no page.
 ///   1  At least one Scenario is bound to more than one Click test
 ///      (ticket 29: "Two tests for one Scenario fail the check").
 ///   2  Bad call: missing/malformed arguments.
-///   3  Could not find the Spec (no closed/mentioned issue has a parent,
-///      and none of them carries its own gherkin block) or the Spec has no
+///   3  The Spec (named by --spec, or found from the pull request) has no
 ///      fenced gherkin block.
 ///   4  A GitHub API call failed unexpectedly while looking for the Spec --
 ///      bad credentials, a rate limit, a network error -- as opposed to a
@@ -77,12 +82,7 @@ internal static class Program
 
         if (spec is null)
         {
-            Console.Error.WriteLine(
-                "Could not find a Spec among the pull request's closed/mentioned issues: " +
-                string.Join(", ", candidateIssueNumbers.Select(n => $"#{n}")) +
-                ". A Spec is an issue with no parent of its own that holds a fenced ```gherkin block, " +
-                "or the parent of one of the issues above.");
-            return 3;
+            return ReportNoSpec(client, options, candidateIssueNumbers);
         }
 
         var (specNumber, specBody) = spec.Value;
@@ -126,7 +126,7 @@ internal static class Program
 
         var comment = CommentRenderer.Render(specNumber, matches, options.EvidenceUrl, screenshotUrl);
 
-        client.UpsertPullRequestComment(options.PullRequestNumber!.Value, comment, CommentRenderer.MarkerFor(specNumber));
+        client.UpsertPullRequestComment(options.PullRequestNumber!.Value, comment, CommentRenderer.MarkerPrefix);
 
         var duplicateCount = matches.Count(m => m.Kind == ScenarioResultKind.Duplicate);
         if (duplicateCount > 0)
@@ -137,6 +137,47 @@ internal static class Program
 
         Console.WriteLine($"Posted the Scenario-results comment on #{options.PullRequestNumber} for Spec #{specNumber}.");
         return 0;
+    }
+
+    /// <summary>
+    /// No Spec is linked to the pull request. Not a failure: says so, writes
+    /// no evidence page (there are no Scenarios to show), and outside
+    /// --page-only replaces the PR's report comment with a short one.
+    /// </summary>
+    private static int ReportNoSpec(GitHubClient client, CliOptions options, IReadOnlyList<int> candidateIssueNumbers)
+    {
+        var checkedIssues = candidateIssueNumbers.Count > 0
+            ? " Issues checked: " + string.Join(", ", candidateIssueNumbers.Select(n => $"#{n}")) + "."
+            : " The pull request mentions no issues.";
+        Console.WriteLine(CommentRenderer.NoSpecMessage + checkedIssues);
+
+        if (options.PageOnly)
+        {
+            return 0;
+        }
+
+        var comment = CommentRenderer.RenderNoSpec(TryReadTestResults(options.TrxPath), options.EvidenceUrl);
+        client.UpsertPullRequestComment(options.PullRequestNumber!.Value, comment, CommentRenderer.MarkerPrefix);
+        Console.WriteLine($"Posted the no-Spec comment on #{options.PullRequestNumber}.");
+        return 0;
+    }
+
+    /// <summary>The TRX's results, or null when there is none or it cannot be read.</summary>
+    private static IReadOnlyList<TrxTestResult>? TryReadTestResults(string? trxPath)
+    {
+        if (string.IsNullOrEmpty(trxPath) || !File.Exists(trxPath))
+        {
+            return null;
+        }
+
+        try
+        {
+            return TrxReader.Read(File.ReadAllText(trxPath));
+        }
+        catch (Exception ex) when (ex is System.Xml.XmlException or IOException)
+        {
+            return null;
+        }
     }
 
     /// <summary>

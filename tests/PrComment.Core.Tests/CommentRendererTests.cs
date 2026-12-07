@@ -159,4 +159,82 @@ public class CommentRendererTests
         Assert.That(comment, Does.Contain("evidence.html"));
         Assert.That(comment, Does.Contain("https://example.invalid/evidence"));
     }
+
+    // A pull request that touches no Spec (docs, cleanup, infra) gets a short
+    // comment instead of a Scenario table, under the same marker family, so
+    // it replaces a Scenario table an earlier push left behind.
+
+    [Test]
+    public void Every_report_marker_starts_with_the_one_prefix_the_comment_is_found_by()
+    {
+        Assert.That(CommentRenderer.MarkerFor(40), Does.StartWith(CommentRenderer.MarkerPrefix));
+        Assert.That(CommentRenderer.RenderNoSpec(null, evidenceUrl: null), Does.StartWith(CommentRenderer.MarkerPrefix));
+    }
+
+    [Test]
+    public void The_no_Spec_comment_names_no_Spec_and_has_no_Scenario_table()
+    {
+        var comment = CommentRenderer.RenderNoSpec(null, evidenceUrl: null);
+
+        Assert.That(comment, Does.Not.Contain(CommentRenderer.MarkerFor(40)));
+        Assert.That(comment, Does.Not.Contain("| Scenario |"));
+    }
+
+    [Test]
+    public void The_no_Spec_comment_says_why_there_are_no_Scenario_results_and_how_to_link_a_Spec()
+    {
+        var comment = CommentRenderer.RenderNoSpec(null, evidenceUrl: null);
+
+        Assert.That(comment, Does.Contain(CommentRenderer.NoSpecMessage));
+        Assert.That(CommentRenderer.NoSpecMessage, Does.Contain("No Spec is linked to this pull request"));
+        Assert.That(CommentRenderer.NoSpecMessage, Does.Contain("no Scenario results"));
+        Assert.That(CommentRenderer.NoSpecMessage, Does.Contain("#N"));
+        Assert.That(CommentRenderer.NoSpecMessage, Does.Contain("title or body"));
+    }
+
+    [Test]
+    public void The_no_Spec_message_is_one_line()
+    {
+        Assert.That(CommentRenderer.NoSpecMessage, Does.Not.Contain("\n"));
+    }
+
+    [Test]
+    public void The_no_Spec_comment_gives_the_Click_test_totals_when_there_is_a_test_report()
+    {
+        var results = new[]
+        {
+            new TrxTestResult("AS_1_Search_for_a_member", "Passed"),
+            new TrxTestResult("AS_2_Check_in", "Passed"),
+            new TrxTestResult("AS_3_Blocked", "Failed"),
+        };
+
+        var comment = CommentRenderer.RenderNoSpec(results, evidenceUrl: null);
+
+        Assert.That(comment, Does.Contain("Click tests: 2 passed, 1 failed."));
+    }
+
+    [Test]
+    public void The_no_Spec_comment_gives_no_totals_without_a_test_report()
+    {
+        var comment = CommentRenderer.RenderNoSpec(null, evidenceUrl: null);
+
+        Assert.That(comment, Does.Not.Contain("passed"));
+    }
+
+    [Test]
+    public void The_no_Spec_comment_links_the_Evidence_when_given_its_url()
+    {
+        var comment = CommentRenderer.RenderNoSpec(Array.Empty<TrxTestResult>(), evidenceUrl: "https://example.invalid/evidence");
+
+        Assert.That(comment, Does.Contain("[Evidence](https://example.invalid/evidence)"));
+        Assert.That(comment, Does.Not.Contain("evidence.html"));
+    }
+
+    [Test]
+    public void The_no_Spec_comment_has_no_dangling_Evidence_link_without_a_url()
+    {
+        var comment = CommentRenderer.RenderNoSpec(null, evidenceUrl: "");
+
+        Assert.That(comment, Does.Not.Contain("[Evidence]"));
+    }
 }
