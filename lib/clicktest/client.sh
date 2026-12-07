@@ -167,19 +167,26 @@ clear_previous_evidence() {
   done
 }
 
-# clicktest_run TARGET_FLAG TIMEOUT_FLAG WAIT_FLAG
+# clicktest_run TARGET_FLAG TIMEOUT_FLAG WAIT_FLAG SPEC_FLAG
 # local tests this checkout as it is. ssh:// tests the pushed commit, so the
-# Evidence always belongs to a known commit.
+# Evidence always belongs to a known commit. The run id is made here in both
+# modes, so this side knows the Evidence folder for the evidence page.
 clicktest_run() {
-  local target timeout_flag="$2" wait_flag="$3"
+  local target timeout_flag="$2" wait_flag="$3" spec="$4"
   target="$(resolve_target "$1")" || exit $?
   require_whole_number --timeout "$timeout_flag" seconds
   require_whole_number --wait "$wait_flag" minutes
+  if [[ -n "$spec" && ! "$spec" =~ ^[1-9][0-9]*$ ]]; then
+    echo "Malformed --spec: '$spec'. It must be the Spec's issue number." >&2
+    exit 5
+  fi
   if [[ "$target" == "local" ]]; then
     clear_previous_evidence "$REPO_DIR/evidence"
+    local run_id status=0
+    run_id="$(new_run_id "$(git -C "$REPO_DIR" rev-parse --short HEAD 2>/dev/null || echo nogit)")"
     engine_local run -SourceDir "$REPO_DIR" -Target local \
-      ${timeout_flag:+-Timeout "$timeout_flag"} ${wait_flag:+-Wait "$wait_flag"}
-    exit $?
+      ${timeout_flag:+-Timeout "$timeout_flag"} ${wait_flag:+-Wait "$wait_flag"} -RunId "$run_id" || status=$?
+    finish_run "$run_id" "$status" "$spec" "$target"
   fi
 
   if [[ -n "$(git -C "$REPO_DIR" status --porcelain 2>/dev/null)" ]]; then
@@ -195,7 +202,7 @@ clicktest_run() {
 
   clear_previous_evidence "$REPO_DIR/evidence"
   local run_id
-  run_id="$(date -u +%Y%m%dT%H%M%SZ)-$(git -C "$REPO_DIR" rev-parse --short "$commit")-$(random_suffix)"
+  run_id="$(new_run_id "$(git -C "$REPO_DIR" rev-parse --short "$commit")")"
   local run_dir="$CLICKTEST_RUNS_DIR/$run_id"
   local src="$run_dir/src"
 
@@ -225,10 +232,73 @@ clicktest_run() {
     mkdir -p "$evidence_dir"
     echo "Could not reach the Target at '$target'." | tee "$evidence_dir/not-ready.txt" >&2
     echo "exit-code: 3" > "$evidence_dir/exit-code"
+    status=3
+  fi
+  finish_run "$run_id" "$status" "$spec" "$target"
+}
+
+# new_run_id COMMIT_SHORT: <UTC time>-<commit or nogit>-<4 chars>.
+new_run_id() { echo "$(date -u +%Y%m%dT%H%M%SZ)-$1-$(random_suffix)"; }
+
+# finish_run RUN_ID STATUS SPEC TARGET
+# The run's last lines: the evidence page, then the Evidence line. Exits
+# with the engine's STATUS. 5 is a wrong call, which leaves no Evidence.
+finish_run() {
+  local run_id="$1" status="$2"
+  if [[ "$status" -ne 5 ]]; then
+    write_evidence_page "$run_id" "$3" "$4"
     echo "Evidence: evidence/$run_id"
-    exit 3
   fi
   exit "$status"
+}
+
+# write_evidence_page RUN_ID SPEC TARGET
+# PrComment writes evidence.html into the run's Evidence, from the Spec's
+# Scenarios and the run's screenshots, as the Outer loop workflow does. It
+# runs here, on the caller, in both modes: this is where the Evidence ends
+# up, and where gh is logged in. It never changes the run's exit code: when
+# it cannot write the page, it says why in one line. The Outer loop passes
+# no --spec: its workflow writes the page from the pull request.
+write_evidence_page() {
+  local run_id="$1" spec="$2" target="$3"
+  local dir="evidence/$run_id"
+  if [[ -z "$spec" ]]; then
+    echo "No evidence page: no Spec given. Pass --spec <n> to write evidence.html."
+    return 0
+  fi
+  if [[ ! -f "$REPO_DIR/$dir/test-results.trx" ]]; then
+    echo "No evidence page: the run left no test report."
+    return 0
+  fi
+  local repo output status=0 project
+  if ! repo="$(cd "$REPO_DIR" && gh repo view --json nameWithOwner --jq .nameWithOwner 2>&1)"; then
+    echo "No evidence page: gh could not name this repo ($(last_line "$repo"))."
+    return 0
+  fi
+  project="$(config_value CLICKTEST_PROJECT)"
+  output="$(cd "$REPO_DIR" && dotnet run --project src/PrComment/PrComment.csproj --configuration Release -- \
+    --repo "$repo" --spec "$spec" --page-only --click-tests-dir "$(dirname "$project")" \
+    --trx "$dir/test-results.trx" --evidence-dir "$dir" --run-label "Inner loop: $run_id on $target" 2>&1)" || status=$?
+  if [[ -f "$REPO_DIR/$dir/evidence.html" ]]; then
+    echo "Evidence page: $dir/evidence.html"
+  else
+    echo "No evidence page: PrComment exited $status ($(last_line "$output"))."
+  fi
+  return 0
+}
+
+# last_line TEXT: its last line that is not blank.
+last_line() { grep -v '^[[:space:]]*$' <<< "$1" | tail -n1 | tr -d '\r'; }
+
+# config_value KEY: a clicktest.config value as the engine reads it: the
+# environment wins, else the file's last line for KEY (the file
+# CLICKTEST_CONFIG names, or clicktest.config in this checkout).
+config_value() {
+  local value="${!1:-}" file="${CLICKTEST_CONFIG:-$REPO_DIR/clicktest.config}"
+  if [[ -z "$value" && -f "$file" ]]; then
+    value="$(sed -n "s/^$1=//p" "$file" | tr -d '\r' | tail -n1)"
+  fi
+  echo "$value"
 }
 
 # stop_interrupted_run: the EXIT trap of an ssh:// run. Ends the run's

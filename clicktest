@@ -11,7 +11,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/clicktest/client.sh"
 usage() {
   cat <<'EOF' >&2
 Usage: clicktest check   [--target <local|ssh://user@host[:port]>]
-       clicktest run     [--target ...] [--timeout <seconds>] [--wait <minutes>]
+       clicktest run     [--target ...] [--timeout <seconds>] [--wait <minutes>] [--spec <n>]
        clicktest restore [--target ssh://...] [--wait <minutes>] [--force]
        clicktest explore start [--target ...] [-- <app arguments...>]
        clicktest explore <stop|screenshot|tree|act> ...
@@ -35,6 +35,9 @@ The Target comes from --target, falling back to the CLICKTEST_TARGET
 environment variable. There is no default. What is built and tested is
 named in clicktest.config, beside this script.
 
+--spec     run: the Spec's issue number. After the run, PrComment writes
+           evidence/<run-id>/evidence.html here, with each of its Scenarios
+           and screenshots (needs gh and dotnet). Without it, no page.
 --timeout  run: the whole-run limit in seconds, 600 by default.
 --wait     run: how long, in minutes, to wait for a busy Target before
            giving up with exit 6, 15 by default. restore: how long to wait
@@ -58,10 +61,10 @@ main() {
     clicktest_explore "$@"
   fi
 
-  local target_flag="" timeout_flag="" wait_flag="" force_flag="false"
+  local target_flag="" timeout_flag="" wait_flag="" spec_flag="" force_flag="false"
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --target | --timeout | --wait)
+      --target | --timeout | --wait | --spec)
         if [[ $# -lt 2 ]]; then
           echo "$1 needs a value." >&2
           exit 5
@@ -70,6 +73,7 @@ main() {
           --target) target_flag="$2" ;;
           --timeout) timeout_flag="$2" ;;
           --wait) wait_flag="$2" ;;
+          --spec) spec_flag="$2" ;;
         esac
         shift 2
         ;;
@@ -91,7 +95,7 @@ main() {
 
   case "$subcommand" in
     check) clicktest_check "$target_flag" ;;
-    run) clicktest_run "$target_flag" "$timeout_flag" "$wait_flag" ;;
+    run) clicktest_run "$target_flag" "$timeout_flag" "$wait_flag" "$spec_flag" ;;
     restore) clicktest_restore "$target_flag" "$wait_flag" "$force_flag" ;;
     -h | --help)
       usage

@@ -45,9 +45,20 @@ git init -q --bare "$tmp/origin.git"
 )
 
 # --- Fakes. Each logs one line of arguments to $tmp/calls.log.
+# powershell: with FAKE_TRX, a run leaves a test report in its Evidence.
 cat > "$tmp/bin/powershell" <<'EOF'
 #!/usr/bin/env bash
 echo "powershell $*" >> "$FAKE_LOG"
+if [[ -n "${FAKE_TRX:-}" && "$*" == *" run "* ]]; then
+  args=("$@")
+  for ((i = 0; i < ${#args[@]}; i++)); do
+    case "${args[i]}" in
+      -SourceDir) source_dir="${args[i + 1]}" ;;
+      -RunId) run_id="${args[i + 1]}" ;;
+    esac
+  done
+  mkdir -p "$source_dir/evidence/$run_id" && touch "$source_dir/evidence/$run_id/test-results.trx"
+fi
 exit "${FAKE_PS_EXIT:-0}"
 EOF
 cat > "$tmp/pwsh-only/pwsh" <<'EOF'
@@ -66,13 +77,13 @@ case "$*" in
   *"Clicktest.ps1' run"*)
     # FAKE_INTERRUPT: the caller presses Ctrl-C during the run.
     if [[ -n "${FAKE_INTERRUPT:-}" ]]; then kill -INT "$PPID"; exit 130; fi
-    echo "Evidence: evidence/from-engine"; exit "${FAKE_ENGINE_EXIT:-0}" ;;
+    exit "${FAKE_ENGINE_EXIT:-0}" ;;
   *"Clicktest.ps1' explore"*"-Action start"*)
     echo "Copy: C:/clicktest/explore/x/explore-copies/fixtures/app.db"
     echo "Started: process 4242 on 'ssh://agent@host', working directory somewhere."; exit "${FAKE_ENGINE_EXIT:-0}" ;;
   *"Clicktest.ps1' explore"*"-Action act"*) echo "OK"; exit "${FAKE_ENGINE_EXIT:-0}" ;;
   *"Clicktest.ps1' explore"*) exit "${FAKE_ENGINE_EXIT:-0}" ;;
-  *Clicktest.ps1*) echo "Evidence: evidence/from-engine"; exit "${FAKE_ENGINE_EXIT:-0}" ;;
+  *Clicktest.ps1*) exit "${FAKE_ENGINE_EXIT:-0}" ;;
 esac
 exit 0
 EOF
@@ -84,6 +95,28 @@ args=("$@")
 remote="${args[${#args[@]}-2]}"
 dest="${args[${#args[@]}-1]}"
 mkdir -p "$dest/$(basename "$remote")" && touch "$dest/$(basename "$remote")/output.log"
+[[ -n "${FAKE_TRX:-}" ]] && touch "$dest/$(basename "$remote")/test-results.trx"
+exit 0
+EOF
+# gh: names the repo, or fails with FAKE_GH_EXIT.
+cat > "$tmp/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+echo "gh $*" >> "$FAKE_LOG"
+if [[ -n "${FAKE_GH_EXIT:-}" ]]; then echo "To get started with the CLI, please run: gh auth login" >&2; exit "$FAKE_GH_EXIT"; fi
+echo "owner/name"
+EOF
+# dotnet: plays PrComment --page-only: writes evidence.html into
+# --evidence-dir, or fails with FAKE_DOTNET_EXIT.
+cat > "$tmp/bin/dotnet" <<'EOF'
+#!/usr/bin/env bash
+echo "dotnet $*" >> "$FAKE_LOG"
+if [[ -n "${FAKE_DOTNET_EXIT:-}" ]]; then echo "Issue #999 does not exist in owner/name."; exit "$FAKE_DOTNET_EXIT"; fi
+args=("$@")
+for ((i = 0; i < ${#args[@]}; i++)); do
+  [[ "${args[i]}" == --evidence-dir ]] && dir="${args[i + 1]}"
+done
+echo "<html></html>" > "$dir/evidence.html"
+echo "Wrote the evidence page: $dir/evidence.html"
 EOF
 chmod +x "$tmp/bin/"* "$tmp/pwsh-only/pwsh"
 
@@ -147,6 +180,63 @@ previous_evidence
 FAKE_PS_EXIT=5 run_clicktest run --target local --timeout abc
 check "a wrong call clears nothing" kept 20261207T101500Z-6c57b30-a3f9
 
+# --- The evidence page: written on this side after the run, by PrComment.
+local_run_id() { sed -n 's/.*Clicktest.ps1 run .*-RunId \([^ ]*\).*/\1/p' <<< "$calls" | head -1; }
+second_last() { tail -2 <<< "$out" | head -1; }
+
+FAKE_TRX=1 run_clicktest run --target local --spec 40
+run_id="$(local_run_id)"
+check "a local run gets its run id from the client" bash -c '[[ "$1" =~ ^[0-9]{8}T[0-9]{6}Z-[0-9a-f]+-[a-z0-9]{4}$ ]]' _ "$run_id"
+check "it ends with the Evidence line" [ "$(tail -1 <<< "$out")" == "Evidence: evidence/$run_id" ]
+check "the page's path is printed above it" [ "$(second_last)" == "Evidence page: evidence/$run_id/evidence.html" ]
+check "the page is in the run's Evidence" [ -f "$repo/evidence/$run_id/evidence.html" ]
+check "PrComment writes it for the Spec, page only" \
+  contains "$calls" "dotnet run --project src/PrComment/PrComment.csproj --configuration Release -- --repo owner/name --spec 40 --page-only"
+check "from the run's test report and Evidence" \
+  contains "$calls" "--trx evidence/$run_id/test-results.trx --evidence-dir evidence/$run_id"
+check "with the Click tests' folder from clicktest.config" contains "$calls" "--click-tests-dir tests/FrontDesk.ClickTests"
+check "and the run named as an Inner loop run" contains "$calls" "--run-label Inner loop: $run_id on local"
+check "a green run stays green" [ "$status" -eq 0 ]
+
+FAKE_TRX=1 FAKE_PS_EXIT=1 run_clicktest run --target local --spec 40
+check "a red run keeps its exit code, with a page" [ "$status" -eq 1 ]
+check "and the page is written for it too" contains "$out" "Evidence page: evidence/"
+
+FAKE_TRX=1 run_clicktest run --target local
+check "no --spec: no page, the same exit code" [ "$status" -eq 0 ]
+check "it says why in one line, above the Evidence line" \
+  [ "$(second_last)" == "No evidence page: no Spec given. Pass --spec <n> to write evidence.html." ]
+check "and calls neither gh nor dotnet" bash -c '[[ "$1" != *"gh "* && "$1" != *"dotnet "* ]]' _ "$calls"
+
+FAKE_PS_EXIT=2 run_clicktest run --target local --spec 40
+check "no test report: no page, the same exit code" [ "$status" -eq 2 ]
+check "it says why" [ "$(second_last)" == "No evidence page: the run left no test report." ]
+
+FAKE_TRX=1 FAKE_GH_EXIT=1 run_clicktest run --target local --spec 40
+check "gh cannot name the repo: still green" [ "$status" -eq 0 ]
+check "it says why in one line" \
+  [ "$(second_last)" == "No evidence page: gh could not name this repo (To get started with the CLI, please run: gh auth login)." ]
+
+FAKE_TRX=1 FAKE_DOTNET_EXIT=4 run_clicktest run --target local --spec 999
+check "PrComment fails: still green" [ "$status" -eq 0 ]
+check "it gives PrComment's last line" \
+  [ "$(second_last)" == "No evidence page: PrComment exited 4 (Issue #999 does not exist in owner/name.)." ]
+check "and the Evidence line is still last" bash -c '[[ "$1" == "Evidence: evidence/"* ]]' _ "$(tail -1 <<< "$out")"
+
+FAKE_PS_EXIT=5 run_clicktest run --target local --spec 40
+check "an engine's wrong call (exit 5) prints no Evidence line" bash -c '[[ "$1" != *"Evidence"* ]]' _ "$out"
+
+run_clicktest run --target local --spec forty
+check "a malformed --spec is a wrong call" [ "$status" -eq 5 ]
+check "before anything runs" [ -z "$calls" ]
+
+FAKE_TRX=1 run_clicktest run --target ssh://agent@host --spec 40
+run_id="$(sed -n "s#.*-RunId '\\([^']*\\)'.*#\\1#p" <<< "$calls" | head -1)"
+check "an ssh:// run writes the page on this side too" [ -f "$repo/evidence/$run_id/evidence.html" ]
+check "after the Evidence is copied back" [ "$(second_last)" == "Evidence page: evidence/$run_id/evidence.html" ]
+check "named with its Target" contains "$calls" "--run-label Inner loop: $run_id on ssh://agent@host"
+check "the Spec is not sent to the Target" bash -c '[[ "$1" != *"ssh "*"-Spec"* ]]' _ "$calls"
+
 # --- ssh:// run
 rm -rf "$repo/evidence" && mkdir -p "$repo/evidence/20261207T101500Z-6c57b30-a3f9"
 FAKE_ENGINE_EXIT=1 CLICKTEST_FILTER="it's" run_clicktest run --target ssh://agent@host --timeout 30
@@ -162,7 +252,7 @@ check "an environment override travels, quoted" contains "$calls" "\$env:CLICKTE
 check "the Evidence is copied back" contains "$calls" "scp -o BatchMode=yes -o ConnectTimeout=10 -P 22 -r agent@host:C:/clicktest/runs/$run_id/src/evidence/$run_id $repo/evidence/"
 check "the Evidence lands in evidence/<run-id>" [ -f "$repo/evidence/$run_id/output.log" ]
 check "the run folder is removed" contains "$calls" "Remove-Item -Recurse -Force 'C:/clicktest/runs/$run_id'"
-check "the engine's Evidence line stays the last line" [ "$(tail -1 <<< "$out")" == "Evidence: evidence/from-engine" ]
+check "the last line is the Evidence line, with the run id" [ "$(tail -1 <<< "$out")" == "Evidence: evidence/$run_id" ]
 check "only this run's folder is left in evidence/" [ "$(ls "$repo/evidence")" == "$run_id" ]
 check "a run that ends normally needs no stop" bash -c '[[ "$1" != *"Clicktest.ps1'"'"' stop"* ]]' _ "$calls"
 

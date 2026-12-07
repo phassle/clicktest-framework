@@ -2,7 +2,7 @@
 name: click-test
 description: "Write and run the Click test for a Scenario, against the real running app: explore it first, find or add AutomationIds, follow the page object pattern. Use after a ticket's unit tests are green and its Covers: line names a Scenario, or whenever a Click test needs writing or running."
 metadata:
-  version: 0.5.0
+  version: 0.6.0
 ---
 
 # Click test
@@ -49,14 +49,14 @@ The pull request comment matches a test to its Scenario on the category and the 
 ## 5. Run it, and read a failure
 
 ```
-./clicktest run --target local                       # on a Windows machine, your own checkout
-./clicktest run                                       # from a Mac/PC, with CLICKTEST_TARGET set
+./clicktest run --target local --spec <n>            # on a Windows machine, your own checkout
+./clicktest run --spec <n>                            # from a Mac/PC, with CLICKTEST_TARGET set
 ```
 
-Every test leaves a screenshot in the Evidence, win or lose; a failing one also leaves a UI tree dump. Read both before changing the test or the app. If `clicktest run` reports the Target is not ready, it names `clicktest restore` as the next command: run that yourself as an explicit step. Never pass `--force` to it, and never run it just because a run failed; it is for a disconnected Desktop session, not for a failing test.
+`<n>` is the Spec's issue number, the one in `[Category("Spec-<n>")]`. With it, the run writes `evidence/<run-id>/evidence.html`: each Scenario of the Spec with its result and screenshot. The line above the last one names it, or says why there is none. Every test leaves a screenshot in the Evidence, win or lose; a failing one also leaves a UI tree dump. Read both before changing the test or the app. If `clicktest run` reports the Target is not ready, it names `clicktest restore` as the next command: run that yourself as an explicit step. Never pass `--force` to it, and never run it just because a run failed; it is for a disconnected Desktop session, not for a failing test.
 
 A test that fails once is red, in both loops, with no retry. If a wait needs a longer limit, give it a named one in `ClickTestWait`'s style; never a sleep.
 
 ## Done
 
-The ticket is not done until every Scenario on its `Covers:` line has a passing Click test, run with `clicktest run` against a real Target.
+The ticket is not done until every Scenario on its `Covers:` line has a passing Click test, run with `clicktest run --spec <n>` against a real Target, and you have opened that run's `evidence.html` and looked at each Scenario's screenshot. A green test whose screenshot shows the wrong window (another app, a setup screen) is not done. Without a page, open the screenshots in `evidence/<run-id>/` one by one.
