@@ -223,7 +223,7 @@ new_record="$stage/record"
   echo "app-project $app_project"
 } >"$new_record"
 
-same=0
+same=0 yours=0
 while IFS=$'\t' read -r action kind staged dest keep_hash; do
   target="$repo/$dest"
   case "$action" in
@@ -232,12 +232,13 @@ while IFS=$'\t' read -r action kind staged dest keep_hash; do
       cp -p "$staged" "$target"
       printf '  %-8s %s\n' "$action" "$dest" ;;
     kept) printf '  %-8s %s (edited since it was installed; --force replaces it)\n' kept "$dest" ;;
-    yours) ;;
+    yours) yours=$((yours + 1)) ;;
     same) same=$((same + 1)) ;;
   esac
   printf '%s %s %s\n' "$kind" "$keep_hash" "$dest" >>"$new_record"
 done <"$actions"
 [[ "$same" -eq 0 ]] || echo "  ($same files already up to date)"
+[[ "$yours" -eq 0 ]] || echo "  ($yours of your own files left as they are)"
 
 while read -r path link_target; do
   [[ -n "$path" ]] || continue
@@ -296,10 +297,10 @@ fi
 todo=()
 if [[ "$first_install" == true ]]; then
   t="tests/$app_name.ClickTests"
-  todo+=("A Spec: an issue with the Scenarios in one fenced gherkin block, each 'Scenario: AS-<n> <name>' (App-QA-POC docs/tutorial.md, 7.4).")
+  todo+=("A Spec: an issue with the Scenarios in one fenced gherkin block, each 'Scenario: AS-<n> <name>' (App-QA-POC docs/tutorial.md, 7.2).")
   todo+=("$t/MainWindowPage.cs: the AutomationIds the Scenarios need and what a user does there. Explore the running app first: ./clicktest explore start --target <Target> (the click-test skill). Add an AutomationId (a WinForms control's Name) to the app where one is missing.")
   todo+=("$t/${app_name}ClickTests.cs: [Category(\"Spec-<n>\")] with the Spec's number, and one test per Scenario, named AS_<n>_...")
-  todo+=("$t/${app_name}ClickTestBase.cs: the start state and arguments, if the app reads a file or needs a fixed date. Otherwise nothing.")
+  todo+=("$t/${app_name}ClickTestBase.cs: the start state and arguments, if the app reads a file or needs a fixed date (a start data file is also copied next to the tests by the commented block in $t/$app_name.ClickTests.csproj). Otherwise nothing.")
   todo+=("clicktest.config: CLICKTEST_APP_ARGS, if the app takes start arguments (for clicktest explore start).")
 fi
 [[ -z "$rule_todo" ]] || todo+=("$rule_todo")

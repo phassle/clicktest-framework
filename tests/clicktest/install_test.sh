@@ -166,6 +166,7 @@ assert_contains "$(cat "$repo/.github/workflows/click-test.yml")" "# my change" 
 assert_contains "$out" "kept     .github/workflows/click-test.yml" "says it kept the edited workflow"
 assert_eq "$gitignore_before" "$(cat "$repo/.gitignore")" "a second run adds no .gitignore line twice"
 assert_not_contains "$out" "Now fill in" "an update with nothing new to fill in asks for nothing"
+assert_contains "$out" "of your own files left as they are" "says it left the person's files alone"
 
 install "$repo" --force
 assert_eq "0" "$status" "--force on an update exits 0"
