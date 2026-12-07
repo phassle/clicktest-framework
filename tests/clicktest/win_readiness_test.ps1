@@ -7,7 +7,7 @@ $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 . (Join-Path $repoRoot 'lib/clicktest/win/Readiness.ps1')
 
 function New-Facts {
-    param($Session = 'Active', $Width = 1024, $Height = 768, $DotNet = '8.0.100', $Git = 'git version 2.47.0')
+    param($Session = 'Active', $Width = 1024, $Height = 768, $DotNet = '10.0.100', $Git = 'git version 2.47.0')
     [PSCustomObject]@{ SessionState = $Session; Width = $Width; Height = $Height; DotNetVersion = $DotNet; GitVersion = $Git }
 }
 

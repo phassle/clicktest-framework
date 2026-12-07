@@ -19,7 +19,7 @@ function Invoke-Captured {
 
 function New-Facts {
     param($Session = 'Active')
-    [PSCustomObject]@{ SessionState = $Session; Width = 1280; Height = 1024; DotNetVersion = '8.0.100'; GitVersion = 'git version 2.47.0' }
+    [PSCustomObject]@{ SessionState = $Session; Width = 1280; Height = 1024; DotNetVersion = '10.0.100'; GitVersion = 'git version 2.47.0' }
 }
 
 # --- The lock
