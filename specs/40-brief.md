@@ -5,7 +5,7 @@ A snapshot for whoever writes the Click tests. The Spec on the issue holds the a
 ## 1. Outcome and state
 
 - **Expected outcome:** agreed Gherkin for the front desk app's three features, saved in the Spec.
-- **Destination:** [Spec: click test demo for the front desk app, from a Spec to a green pull request](https://github.com/phassle/App-QA-POC/issues/40), id 40. There is no separate source ticket.
+- **Destination:** [Spec: click test demo for the front desk app, from a Spec to a green pull request](https://github.com/phassle/clicktest-framework/issues/40), id 40. There is no separate source ticket.
 - **Publication:** saved on the issue on 2026-12-02 and read back: 12 Scenarios, one `## Scenarios` section.
 - **Readiness:** ready for implementation. Not ready for a planner: the front desk app and its fixture do not exist yet; see section 5.
 - **Skill fit (ticket 51):** this brief was refreshed against `docs/agents/issue-tracker.md` and `docs/agents/domain.md`, and against a dry walk-through of `spec-to-scenarios` for a desktop Spec. See `docs/adr/0002-how-a-spec-gets-its-gherkin.md` for the full walk-through and `docs/proposals/spec-to-scenarios-desktop.md` for the upstream fix this surfaced.
@@ -207,11 +207,11 @@ Taken from the Spec. None of it is built yet, so there is no evidence pipeline t
 
 Blocked until the front desk app, the fixture and a Target exist, and until
 the `click-test` skill this request names is built
-([ticket 48](https://github.com/phassle/App-QA-POC/issues/48), not started).
+([ticket 48](https://github.com/phassle/clicktest-framework/issues/48), not started).
 
 ```text
 Write the Click tests for Spec 40 from specs/40-brief.md, following the click-test skill.
-Recheck the Spec on https://github.com/phassle/App-QA-POC/issues/40 and refresh the brief if its
+Recheck the Spec on https://github.com/phassle/clicktest-framework/issues/40 and refresh the brief if its
 Scenarios changed.
 Write one test per Scenario on your ticket's Covers: line. Give it the category Spec-40 and a
 method name that starts with the Scenario id.

@@ -1,4 +1,4 @@
-# App-QA-POC
+# clicktest-framework
 
 How AI coding agents run tests against Windows .exe apps, from a Mac or a PC and in CI.
 

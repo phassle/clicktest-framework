@@ -1,8 +1,8 @@
 # Differences between beefcake's implement-spec and Matt Pocock's
 
-Research for issue [#24](https://github.com/phassle/App-QA-POC/issues/24), serving
-[Map: decisions for the click test demo](https://github.com/phassle/App-QA-POC/issues/19) and
-[Slice 6: unchanged implement-spec builds a feature, green in both loops](https://github.com/phassle/App-QA-POC/issues/13).
+Research for issue [#24](https://github.com/phassle/clicktest-framework/issues/24), serving
+[Map: decisions for the click test demo](https://github.com/phassle/clicktest-framework/issues/19) and
+[Slice 6: unchanged implement-spec builds a feature, green in both loops](https://github.com/phassle/clicktest-framework/issues/13).
 
 ## Verified facts
 
@@ -11,7 +11,7 @@ Research for issue [#24](https://github.com/phassle/App-QA-POC/issues/24), servi
 | Copy | Repo | Path | Commit / ref | Source |
 |---|---|---|---|---|
 | Upstream | `mattpocock/skills` | `skills/engineering/implement-spec/SKILL.md` | `fe3b143d813e0d9f0b22531e4e4c5f239745d643` | <https://github.com/mattpocock/skills/blob/fe3b143d813e0d9f0b22531e4e4c5f239745d643/skills/engineering/implement-spec/SKILL.md> |
-| This repo (App‑QA‑POC) | `phassle/App-QA-POC` | `.agents/skills/implement-spec/SKILL.md` (`.claude/skills/implement-spec` is a symlink to it) | commit `6c57b302f5714089b98a90beb878a583ad03cc08` | <https://github.com/phassle/App-QA-POC/blob/6c57b302f5714089b98a90beb878a583ad03cc08/.agents/skills/implement-spec/SKILL.md> |
+| This repo (App‑QA‑POC) | `phassle/clicktest-framework` | `.agents/skills/implement-spec/SKILL.md` (`.claude/skills/implement-spec` is a symlink to it) | commit `6c57b302f5714089b98a90beb878a583ad03cc08` | <https://github.com/phassle/clicktest-framework/blob/6c57b302f5714089b98a90beb878a583ad03cc08/.agents/skills/implement-spec/SKILL.md> |
 | beefcake-platform | `Monterro-External/beefcake-platform` | `.agents/skills/implement-spec/SKILL.md` (same symlink pattern) | commit `7a2f4730a1d49a88ed359f4007255ab84cd7fac6` (latest touching this file) | <https://github.com/Monterro-External/beefcake-platform/blob/7a2f4730a1d49a88ed359f4007255ab84cd7fac6/.agents/skills/implement-spec/SKILL.md> |
 
 `skills-lock.json` in **both** repos records the same upstream pin for `implement-spec`:
@@ -25,10 +25,10 @@ Research for issue [#24](https://github.com/phassle/App-QA-POC/issues/24), servi
   "sourceType": "github"
 }
 ```
-(App‑QA‑POC: <https://github.com/phassle/App-QA-POC/blob/6c57b302f5714089b98a90beb878a583ad03cc08/skills-lock.json>;
+(App‑QA‑POC: <https://github.com/phassle/clicktest-framework/blob/6c57b302f5714089b98a90beb878a583ad03cc08/skills-lock.json>;
 beefcake-platform, same entry: <https://github.com/Monterro-External/beefcake-platform/blob/c7d9be4582bd206e0382eddfe320dbbacad186af/skills-lock.json>)
 
-### App-QA-POC vs. upstream: byte-identical
+### clicktest-framework vs. upstream: byte-identical
 
 Diffing this repo's `.agents/skills/implement-spec/SKILL.md` against the upstream file at the
 pinned commit `fe3b143d813e0d9f0b22531e4e4c5f239745d643` produces **no differences** (`diff`
@@ -70,7 +70,7 @@ Confirming the drift independently of the diff: the actual file's SHA-256 is
 `computedHash` (`c3474ef320861d793e8b30d41fbdd2cb0ceaa1081bb5c81b7f26c455eb776573`) still recorded
 in beefcake's `skills-lock.json`.
 
-### The exact diff (upstream/App-QA-POC → beefcake-platform, current)
+### The exact diff (upstream/clicktest-framework → beefcake-platform, current)
 
 ```diff
  4. Use a fresh **implementer subagent** for each ticket, each in its own worktree on its own branch. Each implementer subagent:

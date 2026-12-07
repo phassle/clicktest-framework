@@ -37,7 +37,7 @@ What still holds today. Each item says what is missing or unproven, and where to
 - **A TRX report carries none of NUnit's `[Category]` information.** The comment reads the category from the Click test source instead, line by line. It expects each `[Category("Spec-<n>")]` on its own line before the class, `[Test]` on its own line before each method, and each test method declared `void`. A file written another way (`[TestFixture, Category("Spec-40")]` on one line, or an `async Task` test) is not matched. See [ADR 0008](adr/0008-pr-comment-per-scenario.md).
 - **The comment assumes one Click test project.** `PrComment` takes one `--click-tests-dir`.
 - **A pull request from a fork gets no comment and no evidence page.** Its token cannot write, so the steps are skipped.
-- **No video.** The screenshot at the end of every Click test and the UI tree dump on failure are the Evidence. Video belongs with [#16](https://github.com/phassle/App-QA-POC/issues/16), which is parked.
+- **No video.** The screenshot at the end of every Click test and the UI tree dump on failure are the Evidence. Video belongs with [#16](https://github.com/phassle/clicktest-framework/issues/16), which is parked.
 
 ## The example app and the tools
 

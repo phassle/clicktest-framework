@@ -1,6 +1,6 @@
 # .NET 10, and the Outer loop reads the SDKs from the project files
 
-**Context.** The example app, its tests and `PrComment` targeted .NET 8, whose support ended on 2026-11-10 ([#94](https://github.com/phassle/App-QA-POC/issues/94)). Microsoft's [support policy page](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core), read on 2026-12-07, lists two supported releases: .NET 10 (long-term, released 2025-11-11, supported until 2028-11-14) and .NET 11 (short-term, released 2026-11-10, supported until the same day).
+**Context.** The example app, its tests and `PrComment` targeted .NET 8, whose support ended on 2026-11-10 ([#94](https://github.com/phassle/clicktest-framework/issues/94)). Microsoft's [support policy page](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core), read on 2026-12-07, lists two supported releases: .NET 10 (long-term, released 2025-11-11, supported until 2028-11-14) and .NET 11 (short-term, released 2026-11-10, supported until the same day).
 
 `click-test.yml` named its SDK in `dotnet-version`. An app on another SDK than `PrComment` had to add a second line there, and the installer said so. But `click-test.yml` is a framework file: once edited, every later install reports it as `kept` and stops updating it.
 

@@ -78,8 +78,8 @@ brew install git gh
 ```sh
 gh auth login                    # GitHub.com, HTTPS, log in with a web browser
 mkdir -p ~/Source/phassle && cd ~/Source/phassle
-gh repo clone phassle/App-QA-POC
-cd App-QA-POC
+gh repo clone phassle/clicktest-framework
+cd clicktest-framework
 git switch develop
 bash .agents/skills/setup-clicktest/scripts/doctor.sh
 ```
@@ -521,7 +521,7 @@ infra/azure/setup-agent.sh agent@vm-appqapoc-01
 ```sh
 ssh agent@vm-appqapoc-01            # lands in PowerShell
 bash                                # Git Bash, which clicktest needs
-cd /c/Source/phassle/App-QA-POC
+cd /c/Source/phassle/clicktest-framework
 ./clicktest run
 ```
 

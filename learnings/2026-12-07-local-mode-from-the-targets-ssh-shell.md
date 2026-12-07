@@ -1,6 +1,6 @@
 # Local mode from the Target's SSH shell (2026-12-07)
 
-`./clicktest run --target local`, started from Git Bash in an SSH shell on the Target `vm-appqapoc-01`, in the agent's clone `C:\Source\phassle\App-QA-POC` at `develop` cf18f3c. It works as designed and needed no change. The decision it adds to is [ADR 0013](../docs/adr/0013-agent-on-the-target-over-ssh.md); the engine's routing is [ADR 0015](../docs/adr/0015-one-powershell-engine.md).
+`./clicktest run --target local`, started from Git Bash in an SSH shell on the Target `vm-appqapoc-01`, in the agent's clone `C:\Source\phassle\clicktest-framework` at `develop` cf18f3c. It works as designed and needed no change. The decision it adds to is [ADR 0013](../docs/adr/0013-agent-on-the-target-over-ssh.md); the engine's routing is [ADR 0015](../docs/adr/0015-one-powershell-engine.md).
 
 ## What was shown
 
@@ -12,7 +12,7 @@
 ## How the route was proven
 
 - The SSH shell's PowerShell printed its own session id: 0.
-- A second SSH connection polled the process table and the scheduled tasks during the run. It saw the engine (`Clicktest.ps1 run -SourceDir C:/Source/phassle/App-QA-POC`) and the build's runner in session 0, then the task `\clicktest-20261207T112235Z-cf18f3c-4h9u` running, its runner (`C:\clicktest\runs\<run-id>\desktop.ps1 -RunnerJob ...`), `testhost.exe` and each `FrontDesk.exe` in session 1, the Desktop session. The lock held `CALLER=agent@vm-appqapoc-01` while the test step ran.
+- A second SSH connection polled the process table and the scheduled tasks during the run. It saw the engine (`Clicktest.ps1 run -SourceDir C:/Source/phassle/clicktest-framework`) and the build's runner in session 0, then the task `\clicktest-20261207T112235Z-cf18f3c-4h9u` running, its runner (`C:\clicktest\runs\<run-id>\desktop.ps1 -RunnerJob ...`), `testhost.exe` and each `FrontDesk.exe` in session 1, the Desktop session. The lock held `CALLER=agent@vm-appqapoc-01` while the test step ran.
 - Paths: Git Bash hands the engine `/c/Source/...`; Git Bash's own argument conversion turns it into `C:/Source/...` before PowerShell sees it, so the engine needs no path handling of its own.
 
 ## What local mode gives, and what it does not

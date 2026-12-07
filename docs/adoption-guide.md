@@ -107,8 +107,8 @@ The `spec-to-scenarios` skill turns a Spec's acceptance criteria into Scenarios 
 
 | Issue | What it tracks |
 |---|---|
-| [#15](https://github.com/phassle/App-QA-POC/issues/15) | Starting the app and its backend with Aspire |
-| [#16](https://github.com/phassle/App-QA-POC/issues/16) | A recorder and review for Click tests, and video |
-| [#17](https://github.com/phassle/App-QA-POC/issues/17) | One Windows machine per agent, instead of a queue |
-| [#18](https://github.com/phassle/App-QA-POC/issues/18) | How well real apps expose UI Automation |
-| [#68](https://github.com/phassle/App-QA-POC/issues/68) | The Target picks up Specs by itself |
+| [#15](https://github.com/phassle/clicktest-framework/issues/15) | Starting the app and its backend with Aspire |
+| [#16](https://github.com/phassle/clicktest-framework/issues/16) | A recorder and review for Click tests, and video |
+| [#17](https://github.com/phassle/clicktest-framework/issues/17) | One Windows machine per agent, instead of a queue |
+| [#18](https://github.com/phassle/clicktest-framework/issues/18) | How well real apps expose UI Automation |
+| [#68](https://github.com/phassle/clicktest-framework/issues/68) | The Target picks up Specs by itself |

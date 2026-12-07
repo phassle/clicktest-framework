@@ -1,6 +1,6 @@
 # Every pull request shows each Scenario's screenshot: an evidence page in the artifact, and a branch per pull request for the comment
 
-**Context.** The PR comment (ticket 47, ADR 0008) shows each Scenario's result and links to the Evidence artifact, a zip. In #67, two green runs on the Target left 24 byte-identical screenshots of a Windows setup screen, not the app: UI Automation passed the tests through the window on top. Nobody would have seen it without opening a screenshot. [Issue #69](https://github.com/phassle/App-QA-POC/issues/69) puts the screenshots in front of the reviewer on every pull request. The repo is private, so there is nowhere public to host a page.
+**Context.** The PR comment (ticket 47, ADR 0008) shows each Scenario's result and links to the Evidence artifact, a zip. In #67, two green runs on the Target left 24 byte-identical screenshots of a Windows setup screen, not the app: UI Automation passed the tests through the window on top. Nobody would have seen it without opening a screenshot. [Issue #69](https://github.com/phassle/clicktest-framework/issues/69) puts the screenshots in front of the reviewer on every pull request. The repo is private, so there is nowhere public to host a page.
 
 **Decision.**
 
@@ -14,7 +14,7 @@
 - **GitHub Pages.** It opens straight from a link, but it needs a paid plan for a private repo, and a private repo's Pages site is public unless the account is on Enterprise, so the screenshots would be readable by anyone with the URL.
 - **Screenshots committed to the pull request's own branch.** They would land in `develop` on merge and grow the history with every push.
 
-## The Inner loop writes the page too (2026-12-07, [#74](https://github.com/phassle/App-QA-POC/issues/74))
+## The Inner loop writes the page too (2026-12-07, [#74](https://github.com/phassle/clicktest-framework/issues/74))
 
 **Decision.** `clicktest run --spec <n>` writes `evidence/<run-id>/evidence.html` after the run, in both modes, and prints `Evidence page: evidence/<run-id>/evidence.html` above the last line, `Evidence: evidence/<run-id>`. The bash client runs `PrComment --spec <n> --page-only` on the caller, once the Evidence is in the caller's checkout. The client now makes the run id in both modes and prints the Evidence line itself, so the page line can come before it.
 

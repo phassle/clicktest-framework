@@ -18,7 +18,7 @@ and `docs/known-limitations.md`.
 **Follow-up.** Swapping this mock for a database actually produced by
 beefcake's seed (`npm run db:reset -- --today 2026-01-15`, per that research
 note) is tracked as follow-up work for
-[ticket #53](https://github.com/phassle/App-QA-POC/issues/53), once someone
+[ticket #53](https://github.com/phassle/clicktest-framework/issues/53), once someone
 running this agent has read access to `Monterro-External/beefcake-platform`.
 
 ## Schema

@@ -15,7 +15,7 @@ param(
     # Folder for the clones: <SourceRoot>\<owner>\<repo>.
     [string] $SourceRoot = 'C:\Source',
     # Repos to clone once gh is logged in, as owner/repo.
-    [string[]] $Repos = @('phassle/App-QA-POC')
+    [string[]] $Repos = @('phassle/clicktest-framework')
 )
 
 $ErrorActionPreference = 'Stop'

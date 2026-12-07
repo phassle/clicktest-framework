@@ -1,9 +1,9 @@
 # Research: what beefcake-platform offers
 
-Ticket: [issue 23](https://github.com/phassle/App-QA-POC/issues/23). Serves
-[Slice 4](https://github.com/phassle/App-QA-POC/issues/7) and
-[Slice 6](https://github.com/phassle/App-QA-POC/issues/13) of
-[Map: decisions for the click test demo](https://github.com/phassle/App-QA-POC/issues/19).
+Ticket: [issue 23](https://github.com/phassle/clicktest-framework/issues/23). Serves
+[Slice 4](https://github.com/phassle/clicktest-framework/issues/7) and
+[Slice 6](https://github.com/phassle/clicktest-framework/issues/13) of
+[Map: decisions for the click test demo](https://github.com/phassle/clicktest-framework/issues/19).
 
 Source repo: `Monterro-External/beefcake-platform` (private), cloned with `gh repo clone`
 into a scratch directory outside this worktree and inspected at commit

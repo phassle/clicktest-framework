@@ -6,9 +6,9 @@
 Target and run the Click test inside its Desktop session, from a plain SSH command. Two
 open points from the Spec's build order could only be settled by building this: whether a
 scheduled task reaches the Desktop session reliably and without elevation (decided in
-[ticket #26](https://github.com/phassle/App-QA-POC/issues/26)), and whether SSH agent
+[ticket #26](https://github.com/phassle/clicktest-framework/issues/26)), and whether SSH agent
 forwarding works for the fetch (decided in
-[ticket #27](https://github.com/phassle/App-QA-POC/issues/27)).
+[ticket #27](https://github.com/phassle/clicktest-framework/issues/27)).
 
 **Decision.** The test step runs through a per-run scheduled task created with the
 `InteractiveToken` logon type (`schtasks ... /it`, "run only when user is logged on"), no
