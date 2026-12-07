@@ -227,6 +227,10 @@ cmd_explore_app_start() {
     echo "Malformed Target address: '$target'. The address is exactly 'local' or 'ssh://user@host[:port]'." >&2
     exit 5
   fi
+  if [[ -z "$EXPLORE_SLN_NAME" || -z "$EXPLORE_EXE_RELATIVE_PATH" ]]; then
+    echo "clicktest.config must name CLICKTEST_SOLUTION and CLICKTEST_APP_EXE (or set them in the environment)." >&2
+    exit 5
+  fi
   if [[ -z "$database_flag" ]]; then
     echo "--database <path> is required." >&2
     exit 5

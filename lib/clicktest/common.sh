@@ -37,7 +37,7 @@ load_clicktest_config() {
   [[ -f "$file" ]] || return 0
   while IFS= read -r line || [[ -n "$line" ]]; do
     line="${line%$'\r'}"
-    [[ "$line" =~ ^(CLICKTEST_[A-Z_]+)=(.*)$ ]] || continue
+    [[ "$line" =~ ^(CLICKTEST_[A-Z0-9_]+)=(.*)$ ]] || continue
     key="${BASH_REMATCH[1]}"
     [[ -n "${!key:-}" ]] || export "$key=${BASH_REMATCH[2]}"
   done < "$file"
