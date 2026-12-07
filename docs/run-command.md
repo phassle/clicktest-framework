@@ -105,6 +105,16 @@ CLICKTEST_FILTER='FullyQualifiedName~Other.ClickTests' \
 
 The file never names the Target: that still comes only from `--target` or `CLICKTEST_TARGET`.
 
+## The PowerShell engine (not the default yet)
+
+`check` and `run` also exist on a PowerShell engine, `lib/clicktest/win/`, selected with `CLICKTEST_ENGINE=ps`. With the variable unset, `clicktest` uses the bash engine described above.
+
+```bash
+CLICKTEST_ENGINE=ps ./clicktest run --target ssh://agent@vm-appqapoc-01
+```
+
+The same engine runs in both modes: `local` runs it in the checkout, `ssh://` sends it to the Target inside the pushed commit. It keeps the exit codes, the Evidence layout, `--timeout` and `--wait`. It differs in four ways: it takes the lock in `local` mode too, it runs the Readiness check in both modes, the build has a time limit in both modes, and a timeout keeps what the tests wrote so far.
+
 ## Try it
 
 From a Mac, against a Target reachable over SSH:
