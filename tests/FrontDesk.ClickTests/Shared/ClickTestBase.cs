@@ -6,45 +6,53 @@ using FlaUI.UIA3;
 using NUnit.Framework;
 using NUnit.Framework.Interfaces;
 
-namespace FrontDesk.ClickTests.Shared;
+namespace ClickTests.Shared;
 
 /// <summary>
-/// One shared base class for every Click test against the front desk app
-/// (ticket 34's page-object pattern, lifted from the trivial app's own
-/// ClickTestBase by ticket 46): it copies the fixture database to a
-/// temporary file, starts the app against the copy with a fixed "today"
-/// (Spec 40: "Each Click test copies the fixture to a temporary file and
-/// starts the app against the copy"), hands the test the main window's page
-/// object, then takes the Evidence, closes the app and deletes the
-/// temporary copy. A Click test itself holds no AutomationId, no FlaUI call
-/// and no wait.
+/// The base class for every Click test. Before each test it creates the
+/// app's start state, starts the app and hands the test the main window's
+/// page object as <see cref="MainWindow"/>. After each test it takes a
+/// screenshot, dumps the UI tree if the test failed, closes the app and
+/// removes the start state. A subclass supplies the app's own parts; this
+/// file names no app, so it copies into another test project unchanged.
 /// </summary>
-public abstract class ClickTestBase
+/// <typeparam name="TPage">The page object for the app's main window.</typeparam>
+public abstract class ClickTestBase<TPage>
 {
-    /// <summary>
-    /// Every Scenario this ticket covers (AS-1, AS-4, AS-5, AS-6) is given
-    /// as "Given the front desk app is open on 2026-01-15" (Spec 40,
-    /// "Scenarios"): one fixed date is all any of them need.
-    /// </summary>
-    public const string FixtureToday = "2026-01-15";
-
     private Application? _app;
     private UIA3Automation? _automation;
-    private string? _fixtureDbPath;
 
-    protected FrontDeskWindow MainWindow { get; private set; } = null!;
+    /// <summary>The page object for the app's main window, made by <see cref="CreatePage"/>.</summary>
+    protected TPage MainWindow { get; private set; } = default!;
+
+    /// <summary>The full path of the built app's .exe.</summary>
+    protected abstract string ResolveExePath();
+
+    /// <summary>The page object for the main window, once it has appeared.</summary>
+    protected abstract TPage CreatePage(Window window);
+
+    /// <summary>The app's command-line arguments. Called after <see cref="CreateStartState"/>, so it can name what that made.</summary>
+    protected virtual string LaunchArguments() => string.Empty;
+
+    /// <summary>Puts what the app reads into a known state before each test, such as a fresh copy of a fixture.</summary>
+    protected virtual void CreateStartState()
+    {
+    }
+
+    /// <summary>Removes what <see cref="CreateStartState"/> made, after the app has closed.</summary>
+    protected virtual void RemoveStartState()
+    {
+    }
 
     [SetUp]
     public void StartApp()
     {
         _automation = new UIA3Automation();
-        _fixtureDbPath = FixtureDatabase.CopyToTempFile();
-        _app = Application.Launch(
-            FrontDeskAppLocator.ResolveExePath(),
-            $"--database \"{_fixtureDbPath}\" --today {FixtureToday}");
+        CreateStartState();
+        _app = Application.Launch(ResolveExePath(), LaunchArguments());
 
         var window = ClickTestWait.ForMainWindow(_app, _automation);
-        MainWindow = new FrontDeskWindow(window);
+        MainWindow = CreatePage(window);
     }
 
     [TearDown]
@@ -59,25 +67,7 @@ public abstract class ClickTestBase
         {
             CloseApp();
             _automation?.Dispose();
-            DeleteFixtureCopy();
-        }
-    }
-
-    private void DeleteFixtureCopy()
-    {
-        if (_fixtureDbPath is null)
-        {
-            return;
-        }
-
-        try
-        {
-            File.Delete(_fixtureDbPath);
-        }
-        catch (IOException)
-        {
-            // Best-effort: a stray temp file is harmless, and never worth
-            // failing an otherwise-passed test over.
+            RemoveStartState();
         }
     }
 
@@ -116,19 +106,8 @@ public abstract class ClickTestBase
 
     private static void WriteElement(TextWriter writer, AutomationElement element, int depth)
     {
-        // Ticket 45: a single property can throw for a single element (seen
-        // live on the hosted runner: UIA3 refused AutomationId on one
-        // element with "property ... is not supported") without the whole
-        // element, or the rest of the tree, being unreadable. The original
-        // version let that exception escape WriteElement entirely, which
-        // DumpUiTreeOnFailure's own try/catch then turned into a one-line
-        // "Could not dump the UI tree: ..." in place of any tree at all --
-        // exactly the failure this ticket's deliberate bug exists to catch,
-        // so a dump that cannot fail on one element is what the acceptance
-        // criterion ("writes a dump of the UI Automation tree") needs. Each
-        // property below is read independently, so one unreadable property
-        // shows as "<unavailable: ...>" instead of hiding every other
-        // property and every other element.
+        // Each property is read on its own: UIA3 can refuse one property of
+        // one element, and that must not hide the rest of the tree.
         var indent = new string(' ', depth * 2);
         writer.WriteLine(
             $"{indent}{ReadProperty(() => element.ControlType)} " +
@@ -177,7 +156,7 @@ public abstract class ClickTestBase
         {
             _app.Close();
 
-            // Ticket 30: "if the app does not close within 5 seconds, the test ends the process".
+            // An app that has not closed within 5 seconds is ended.
             var closed = Retry.WhileFalse(
                 () => _app.HasExited,
                 timeout: TimeSpan.FromSeconds(5),

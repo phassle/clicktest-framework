@@ -36,9 +36,9 @@ flowchart LR
 
 ## 3. The Click tests
 
-**What you take.** From `tests/FrontDesk.ClickTests/Shared/`: `ClickTestEvidence.cs` and `ClickTestWait.cs` unchanged, and `ClickTestBase.cs` with its app-specific lines changed. The pattern: one page object per window, the only place that knows its `AutomationId`s; a test body in Given, When and Then with no id, no FlaUI call and no wait; no sleeps and no retries ([docs/flaky-click-test-policy.md](flaky-click-test-policy.md)).
+**What you take.** The folder `tests/FrontDesk.ClickTests/Shared/` unchanged: `ClickTestBase.cs`, `ClickTestEvidence.cs` and `ClickTestWait.cs` name no app. The pattern: one page object per window, the only place that knows its `AutomationId`s; a test body in Given, When and Then with no id, no FlaUI call and no wait; no sleeps and no retries ([docs/flaky-click-test-policy.md](flaky-click-test-policy.md)).
 
-**What you change.** The app's locator and its start state replace `FrontDeskAppLocator.cs` and `FixtureDatabase.cs`; the page objects and tests are your own. The exact recipe, with the lines of `ClickTestBase.cs` that name the example app: [tutorial 7.3](tutorial.md#73-the-click-test-project-from-nothing).
+**What you change.** Nothing in `Shared/`. You write one subclass of `ClickTestBase<TPage>`, as the example app's `FrontDeskClickTestBase.cs` does: where the built `.exe` is, the page object for the main window and, if the app needs them, its start state and start arguments. The page objects and tests are your own. The recipe, with an example subclass: [tutorial 7.3](tutorial.md#73-the-click-test-project-from-nothing).
 
 **The naming rule.** A Click test's class carries the category `Spec-<n>` and its method name starts with the Scenario id (`AS_1_...` for `AS-1`). The pull request comment matches on both, read from the source file, because a TRX report carries no category.
 

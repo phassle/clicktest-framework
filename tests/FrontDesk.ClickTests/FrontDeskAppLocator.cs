@@ -1,4 +1,4 @@
-namespace FrontDesk.ClickTests.Shared;
+namespace FrontDesk.ClickTests;
 
 /// <summary>
 /// Finds the front desk app's built .exe. The project reference to FrontDesk

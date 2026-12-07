@@ -6,7 +6,7 @@ namespace FrontDesk.Core.Tests;
 /// access events (AC3) -- never the checked-in file itself (Spec 40's
 /// acceptance criterion: "A check-in writes to the test's own copy of the
 /// fixture, never to the checked-in file"), the same rule
-/// tests/FrontDesk.ClickTests/Shared/FixtureDatabase.cs already follows for
+/// tests/FrontDesk.ClickTests/FixtureDatabase.cs already follows for
 /// the Click tests. Every other test in this project
 /// (<see cref="MemberRepositoryTests"/>, read-only) uses the checked-in file
 /// directly, so a change to schema.sql/seed.sql that breaks the mapping

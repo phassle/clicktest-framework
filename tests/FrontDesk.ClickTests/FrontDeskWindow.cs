@@ -1,5 +1,5 @@
 using FlaUI.Core.AutomationElements;
-using FrontDesk.ClickTests.Shared;
+using ClickTests.Shared;
 
 namespace FrontDesk.ClickTests;
 

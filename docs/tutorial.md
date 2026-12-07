@@ -617,15 +617,12 @@ CLICKTEST_APP_EXE=src/MyApp/bin/Release/net8.0-windows/MyApp.exe
 | File | Where it comes from | What it must do |
 |---|---|---|
 | `MyApp.ClickTests.csproj` | the block below | build the tests, and put the app's `.exe` next to them |
-| `Shared/ClickTestEvidence.cs` | copy unchanged | find the Evidence folder from `CLICKTEST_EVIDENCE_DIR`, which `clicktest run` sets |
-| `Shared/ClickTestWait.cs` | copy unchanged | every wait, with named limits (5 s for an element, 30 s for the main window), no sleeps |
-| `Shared/ClickTestBase.cs` | copy, then change the lines listed below | start the app before each test; after it, take the screenshot, dump the UI tree on failure, close the app |
-| `Shared/MyAppLocator.cs` | replaces `FrontDeskAppLocator.cs` | return the full path of the built `.exe` |
-| `Shared/StartState.cs` | replaces `FixtureDatabase.cs` | put the app's data in a known state before each test, and clean up after |
+| `Shared/`: `ClickTestBase.cs`, `ClickTestEvidence.cs`, `ClickTestWait.cs` | copy the folder from `tests/FrontDesk.ClickTests/Shared/` unchanged | start the app before each test; after it, take the screenshot, dump the UI tree on failure, close the app; every wait, with named limits; the Evidence folder from `CLICKTEST_EVIDENCE_DIR` |
+| `MyAppClickTestBase.cs` | write it, like `FrontDeskClickTestBase.cs` | your app's parts: where the `.exe` is, its start state and arguments, its page object |
 | `MainWindowPage.cs` | like `FrontDeskWindow.cs` | the page object: the only place that knows the window's `AutomationId`s and calls FlaUI |
 | `MyAppClickTests.cs` | like `FrontDeskClickTests.cs` | one test per Scenario |
 
-All the copied files start with `namespace FrontDesk.ClickTests.Shared;`. They compile as they are; change that line to `namespace MyApp.ClickTests.Shared;` if you like.
+The files in `Shared/` name no app; their namespace is `ClickTests.Shared`. Nothing inside them is changed.
 
 **The project file:**
 
@@ -667,44 +664,73 @@ All the copied files start with `namespace FrontDesk.ClickTests.Shared;`. They c
 </Project>
 ```
 
-These are the versions the example app's Click tests use. If the app cannot be a project reference (for example a .NET Framework app built some other way), leave the reference out and let the locator find the `.exe` through its environment variable.
+These are the versions the example app's Click tests use. If the app cannot be a project reference (for example a .NET Framework app built some other way), leave the reference out and have `ResolveExePath` read the path from an environment variable.
 
-**What to change in `ClickTestBase.cs`.** Line numbers are those on `develop` today:
+**The one subclass.** `ClickTestBase<TPage>` takes your page object's type and asks for your app's parts:
 
-| Line | Example app | Yours |
+| Member | Must you write it? | What it does |
 |---|---|---|
-| 11 to 28 | comments about the example app | your own, or none |
-| 29 | `FixtureToday = "2026-01-15"`: the fixed date the app is told it is | your app's fixed date, or remove it |
-| 33, 62, 66 to 82 | `_fixtureDbPath` and `DeleteFixtureCopy`: the copy of the database, deleted after each test | your start state's clean-up, or remove them |
-| 35 | `FrontDeskWindow MainWindow` | your page object's type |
-| 41 | `FixtureDatabase.CopyToTempFile()` | your `StartState` |
-| 43 | `FrontDeskAppLocator.ResolveExePath()` | `MyAppLocator.ResolveExePath()` |
-| 44 | `--database "<copy>" --today <date>` | your app's start arguments, or `""` |
-| 47 | `new FrontDeskWindow(window)` | your page object |
+| `ResolveExePath()` | yes | the full path of the built `.exe` |
+| `CreatePage(Window window)` | yes | your page object for the main window; the tests reach it as `MainWindow` |
+| `CreateStartState()` | no | before each test, put what the app reads (a database file, a settings folder) in a known state, such as a fresh temporary copy, so no test sees another's changes |
+| `LaunchArguments()` | no, `""` by default | the app's start arguments; called after `CreateStartState()`, so it can name the copy |
+| `RemoveStartState()` | no | after each test, once the app has closed, delete what `CreateStartState()` made |
 
-The rest is not tied to the app and stays as it is: the 30-second wait for the main window, the screenshot `<test name>.png` after every test, the UI tree dump `<test name>.tree.txt` after a failed one, and closing the app (killed if it has not closed after 5 seconds).
+For an imaginary app that opens a data file given as `--data <path>`:
 
-**What `MyAppLocator` must provide**, as `FrontDeskAppLocator` does: one static `ResolveExePath()` that returns an environment variable's value when it is set (for a build layout the default does not cover), and otherwise the `.exe` in `AppContext.BaseDirectory`, next to the test binaries. When the file is not there, it throws a `FileNotFoundException` that names the path and the environment variable.
+```csharp
+using ClickTests.Shared;
+using FlaUI.Core.AutomationElements;
 
-**What `StartState` must provide**, as `FixtureDatabase` does: before each test, a fresh copy of what the app reads (a database file, a settings folder) in a temporary place, and its path for the start arguments; after each test, delete it. Every test then starts from the same data, and no test sees another's changes. An app with no state of its own needs no `StartState`.
+namespace MyApp.ClickTests;
+
+public abstract class MyAppClickTestBase : ClickTestBase<MainWindowPage>
+{
+    private string? _dataCopy;
+
+    // The project reference puts MyApp.exe next to the test binaries.
+    protected override string ResolveExePath() =>
+        Environment.GetEnvironmentVariable("MYAPP_EXE")
+        ?? Path.Combine(AppContext.BaseDirectory, "MyApp.exe");
+
+    protected override void CreateStartState()
+    {
+        _dataCopy = Path.Combine(Path.GetTempPath(), $"my-app-{Guid.NewGuid():N}.db");
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "fixtures", "my-app", "start.db"), _dataCopy);
+    }
+
+    protected override string LaunchArguments() => $"--data \"{_dataCopy}\"";
+
+    protected override void RemoveStartState()
+    {
+        if (_dataCopy is not null)
+        {
+            File.Delete(_dataCopy);
+        }
+    }
+
+    protected override MainWindowPage CreatePage(Window window) => new(window);
+}
+```
+
+An app with no state of its own needs only the two required members. The example app's subclass, `tests/FrontDesk.ClickTests/FrontDeskClickTestBase.cs`, also passes a fixed date. What the base class does with them is the same for every app: the 30-second wait for the main window, the screenshot `<test name>.png` after every test, the UI tree dump `<test name>.tree.txt` after a failed one, and closing the app (killed if it has not closed after 5 seconds).
 
 **The test class.** The pull request comment and the evidence page match a test to a Scenario by name: the class has the category `Spec-<n>`, where `<n>` is the Spec's issue number, and the method name starts with the Scenario id, `AS-1` written as `AS_1_`. The comment reads this from the source file line by line, so keep this shape:
 
 ```csharp
 using NUnit.Framework;
-using MyApp.ClickTests.Shared;
 
 namespace MyApp.ClickTests;
 
 [TestFixture]
 [Category("Spec-12")]
-public class MyAppClickTests : ClickTestBase
+public class MyAppClickTests : MyAppClickTestBase
 {
     [Test]
     [CancelAfter(120_000)] // One Click test, start to finish: 2 minutes.
     public void AS_1_Open_a_saved_order()
     {
-        // Given the app is open with the start data (ClickTestBase)
+        // Given the app is open with the start data (MyAppClickTestBase)
 
         // When
         MainWindow.OpenOrder("1001");
@@ -1010,7 +1036,7 @@ Set-Location C:\Source\<owner>\<app>
 **Who:** agent, with the person agreeing on the Scenarios.
 
 1. **The Spec:** as in [7.4](#74-the-first-spec-and-scenario), in the repo that holds the Click tests, each Scenario checked by hand in 8.3. Write down what has to wait (for example a test account) under its own heading.
-2. **The Click tests:** a project as in [7.3](#73-the-click-test-project-from-nothing), with two differences: no project reference to the app (its code is not in your repo), and `MyAppLocator` returns where the `.exe` is on the Target, from its environment variable.
+2. **The Click tests:** a project as in [7.3](#73-the-click-test-project-from-nothing), with two differences: no project reference to the app (its code is not in your repo), and `ResolveExePath()` in your subclass returns where the `.exe` is on the Target, from an environment variable.
 
 ### 8.5 Run them
 

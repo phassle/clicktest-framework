@@ -1,5 +1,4 @@
 using NUnit.Framework;
-using FrontDesk.ClickTests.Shared;
 
 namespace FrontDesk.ClickTests;
 
@@ -14,13 +13,13 @@ namespace FrontDesk.ClickTests;
 /// </summary>
 [TestFixture]
 [Category("Spec-40")]
-public class FrontDeskClickTests : ClickTestBase
+public class FrontDeskClickTests : FrontDeskClickTestBase
 {
     [Test]
     [CancelAfter(120_000)] // One Click test, start to finish: 2 minutes (ticket 30).
     public void AS_1_Search_for_a_member()
     {
-        // Given the front desk app is open on 2026-01-15 (ClickTestBase.StartApp, FixtureToday)
+        // Given the front desk app is open on 2026-01-15 (FrontDeskClickTestBase.FixtureToday)
 
         // When
         MainWindow.SearchFor("lind");
