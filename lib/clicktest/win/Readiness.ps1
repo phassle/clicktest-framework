@@ -14,28 +14,32 @@ $script:SetupScreenProcesses = @(
 
 # Ready when a Desktop session is active (console or Remote Desktop), the
 # resolution is at least 1024x768, .NET and git are installed, and no setup
-# screen covers the desktop.
+# screen covers the desktop. RebootHelps is set where a reason is made, for
+# the one reason a reboot fixes: the Desktop session is not there, and
+# auto-logon brings it back. No other reason goes away with a reboot.
 function Get-ReadinessVerdict {
     param([Parameter(Mandatory = $true)] $Facts)
     $reasons = @()
+    $rebootHelps = $false
     if ($Facts.SessionState -eq 'Unknown') {
         $reasons += 'Could not read the Desktop session state (quser failed).'
     } elseif ($Facts.SessionState -ne 'Active') {
         $reasons += "The Desktop session is disconnected (state: $($Facts.SessionState)). Reconnect it, then run 'clicktest check' again."
+        $rebootHelps = $true
     }
     if ($Facts.Width -lt $script:MinimumWidth -or $Facts.Height -lt $script:MinimumHeight) {
-        $reasons += "Screen resolution $($Facts.Width)x$($Facts.Height) is below the minimum $($script:MinimumWidth)x$($script:MinimumHeight)."
+        $reasons += "Screen resolution $($Facts.Width)x$($Facts.Height) is below the minimum $($script:MinimumWidth)x$($script:MinimumHeight). Set it with infra/azure/set-resolution.sh."
     }
-    if (-not $Facts.DotNetVersion) { $reasons += '.NET is not installed.' }
-    if (-not $Facts.GitVersion) { $reasons += 'git is not installed.' }
+    if (-not $Facts.DotNetVersion) { $reasons += '.NET is not installed. Install the .NET SDK (infra/azure/bootstrap.ps1 does).' }
+    if (-not $Facts.GitVersion) { $reasons += 'git is not installed. Install git (infra/azure/bootstrap.ps1 does).' }
     foreach ($screen in @($Facts.SetupScreens | Where-Object { $_ })) {
         $reasons += "A Windows setup screen covers the desktop: $screen. Click tests pass under it, but every screenshot shows it. Click through it once on the desktop. To keep the privacy screen from coming back, set the policy DisablePrivacyExperience (infra/azure/bootstrap.ps1 sets it)."
     }
     [PSCustomObject]@{
-        Ready        = ($reasons.Count -eq 0)
-        Disconnected = ($Facts.SessionState -eq 'Disconnected')
-        Resolution   = "$($Facts.Width)x$($Facts.Height)"
-        Reasons      = $reasons
+        Ready       = ($reasons.Count -eq 0)
+        RebootHelps = $rebootHelps
+        Resolution  = "$($Facts.Width)x$($Facts.Height)"
+        Reasons     = $reasons
     }
 }
 
@@ -115,7 +119,7 @@ function Format-NotReadyText {
     param([Parameter(Mandatory = $true)] $Verdict, [string] $Target = 'local')
     $lines = @('Target is not ready:')
     foreach ($reason in $Verdict.Reasons) { $lines += "  - $reason" }
-    if ($Verdict.Disconnected -and $Target -like 'ssh://*') {
+    if ($Verdict.RebootHelps -and $Target -like 'ssh://*') {
         $lines += "Restore the Desktop session with: clicktest restore --target $Target"
     }
     $lines

@@ -448,7 +448,7 @@ If you forgot, the agent runs:
 ./clicktest restore --target ssh://agent@vm-appqapoc-01
 ```
 
-It runs the Readiness check. A ready Target is left alone (exit 0). A Target that is not ready is rebooted, and `restore` waits until the Readiness check passes again: about a minute on `vm-appqapoc-01`. Auto-logon gives it a fresh Desktop session. It exits 0 when the Target is ready, and 3 if it is still not ready after `--wait` minutes (10 by default). While another run holds the Target's lock it refuses with exit 6 and names the holder; do not pass `--force` unless the person agrees that the other run may be cut off.
+It runs the Readiness check. A ready Target is left alone (exit 0). A Target whose Desktop session is not there is rebooted, and `restore` waits until the Readiness check passes again: about a minute on `vm-appqapoc-01`. Auto-logon gives it a fresh Desktop session. It exits 0 when the Target is ready, and 3 if it is still not ready after `--wait` minutes (10 by default). A reboot does not fix the other reasons, such as a Windows setup screen: then `restore` prints them with their fixes and exits 3 at once, without a reboot. While another run holds the Target's lock it refuses with exit 6 and names the holder; do not pass `--force` unless the person agrees that the other run may be cut off.
 
 ---
 

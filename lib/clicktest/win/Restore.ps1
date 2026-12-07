@@ -2,7 +2,8 @@
 # a reboot. The client issues the reboot and waits for the Target to come
 # back ready: moving a disconnected session to the console from an SSH
 # shell never reconnects it, and a reboot with auto-logon does
-# (docs/adr/0015-one-powershell-engine.md).
+# (docs/adr/0015-one-powershell-engine.md). Only the Desktop session is
+# fixed by a reboot; for any other reason restore does not reboot.
 # Needs Readiness.ps1, Lock.ps1 and Run.ps1 dot-sourced.
 
 # Exit code that tells the client a reboot is needed. Never a user's exit code.
@@ -15,7 +16,8 @@ function Test-RestoreBlocked {
     $LockExists -and -not $Force -and -not (Test-LockStale -Record $LockRecord -NowEpoch $NowEpoch -FileAgeSeconds $LockFileAgeSeconds)
 }
 
-# Returns 0 (ready), 6 (busy) or RebootNeededCode, and says why.
+# Returns 0 (ready), 3 (not ready, and a reboot does not fix it), 6 (busy)
+# or RebootNeededCode, and says why.
 function Invoke-ClicktestRestore {
     param([string] $Target = 'local', [bool] $Force = $false, [string] $Root = 'C:/clicktest', $Facts = $null)
     $lockPath = Join-Path $Root 'lock.txt'
@@ -33,8 +35,12 @@ function Invoke-ClicktestRestore {
     if ($null -eq $Facts) { $Facts = Get-ReadinessFacts }
     $verdict = Get-ReadinessVerdict -Facts $Facts
     if ($verdict.Ready) {
-        [Console]::Out.WriteLine("Target is already ready (resolution $($verdict.Resolution)). Nothing to restore.")
+        foreach ($line in (Format-CheckReport -Verdict $verdict)) { [Console]::Out.WriteLine($line) }
         return 0
+    }
+    if (-not $verdict.RebootHelps) {
+        Write-Problem (@(Format-NotReadyText -Verdict $verdict) + 'A reboot does not fix this. Fix it, then run clicktest check.')
+        return 3
     }
     foreach ($line in (Format-NotReadyText -Verdict $verdict)) { [Console]::Out.WriteLine($line) }
     $script:RebootNeededCode
