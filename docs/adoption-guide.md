@@ -1,217 +1,113 @@
 # Adopting this for your own app
 
-How to set up the same thing — a coding agent that runs real tests against a Windows
-desktop app, in both an Inner loop and an Outer loop — for a different `.exe`. Six steps,
-in the order you take them: a Target, the Run command, the first Click test, the Outer
-loop, the agent, and the whole chain. Each step says what to do, what to copy from this
-repo, and how to check that it worked.
+For a team that wants an agent to run real Click tests against its own Windows desktop app, in both an Inner loop and an Outer loop. This guide says what you take from this repo, what you change, what you must decide, and what it costs to keep.
 
-This is not `docs/demo-steps.md` (that walks through running *this* repo's own demo as it
-already stands) and it assumes no .NET and no GitHub Actions basics — only what is
-specific to this approach.
+The commands, step by step, are in the [tutorial](tutorial.md): set up a Target with one of its ways (Parts 1 to 6), then follow [Part 7, your own app in your own repo](tutorial.md#part-7-your-own-app-in-your-own-repo). The [`setup-clicktest`](../.agents/skills/setup-clicktest/SKILL.md) skill walks an agent and a person through both.
+
+**Not shown yet:** the whole route has not been run for another app in another repo. Each piece below is what this repo uses for its example app.
+
+```mermaid
+flowchart LR
+    T["1. A Target<br/>a Windows desktop"] --> R["2. The Run command<br/>clicktest + clicktest.config"]
+    R --> C["3. The Click tests<br/>one per Scenario"]
+    C --> O["4. The Outer loop<br/>every pull request"]
+    C --> A["5. The agent<br/>skills and the standing rule"]
+    O --> W["6. The whole chain<br/>Spec to merged pull request"]
+    A --> W
+```
 
 ## 1. A Target
 
-**What to do.** Get a Windows machine with a Desktop session, reachable at an SSH
-address, with .NET and git installed — the Target contract (`GLOSSARY.md`). Confirm your
-organization's Windows licensing before you decide which Windows image to use: Windows 11
-needs a qualifying per-user client licence (Microsoft 365 or Windows Enterprise/VDA E3/E5,
-assigned to someone accountable for the subscription); without one, Windows Server with
-the Desktop Experience needs no client licence at all and meets the contract just as well.
+**What you take.** Nothing, if the Click tests run on a developer's own Windows machine (`--target local`). For a shared machine in Azure, all of `infra/azure/`: `create-vm.sh` creates the machine, `bootstrap.ps1` makes it a Target (OpenSSH, .NET and git, auto-logon, no lock screen, no sleep, the "Disconnect to console" shortcut), `start-vm.sh` starts it, `set-resolution.sh` sets its screen size. None of it names the example app.
 
-**What to copy.** `infra/azure/` as a whole: `create-vm.sh` (creates the resource group
-and the machine), `bootstrap.ps1` (installs OpenSSH, .NET and git, turns on auto-logon,
-turns off screen lock/sleep, adds the "disconnect to console" shortcut), and
-`lib/reject-open-ssh-source.sh` (refuses an SSH source that means the whole internet).
-None of it assumes this repo's app — only the Target contract. If you are not on Azure,
-the contract is still the target to meet; only the scripts that provision it are
-Azure-specific.
+**What you change.** `infra/azure/servers.txt` lists your machines. Not on Azure: the Target is any Windows machine with a Desktop session, an SSH address, .NET and git ([GLOSSARY.md](../GLOSSARY.md), "Target"); only the scripts that make one are Azure-specific.
 
-**How to check it worked.** `./clicktest check --target ssh://user@host` (`lib/clicktest/check.sh`):
-read-only, reports the screen resolution and whether the Desktop session, .NET and git are
-in place; fails below 1024×768.
-
-**Choices this made for you:** the Target contract and its Readiness check, and the Windows
-licence decision — see the choices table below.
+**How to check it.** `./clicktest check --target <local|ssh://user@host>` prints `Target is ready.` or the reasons it is not.
 
 ## 2. The Run command
 
-**What to do.** Build your app's own test project so `dotnet test` runs it, and give
-`clicktest run` your Target. It builds whatever commit (or, in `local` mode, whatever
-uncommitted checkout) you point it at, runs the tests through a Desktop-session scheduled
-task, and brings back a screenshot and a UI tree dump per test.
+**What you take.** `clicktest` and all of `lib/clicktest/`, unchanged, and `clicktest.config`. The engine is PowerShell (`lib/clicktest/win/`) and runs on the Windows machine where the tests run; `clicktest` is a thin bash client that sends the commit there over SSH when the Target is `ssh://`. Why one engine: [ADR 0015](adr/0015-one-powershell-engine.md). Options, exit codes, the queue and the Evidence layout: [docs/run-command.md](run-command.md).
 
-**What to copy.** `clicktest` (the entry point) and all of `lib/clicktest/`, unchanged —
-they know nothing about the front desk app, only about building and testing *a* .NET
-project through a Target reached by `local` or `ssh://user@host[:port]`. The one thing
-you supply is which test project to point it at (`RUN_CLICKTESTS_PROJECT` in
-`lib/clicktest/run.sh` and `run_wrapper.ps1` — see `docs/known-limitations.md` for why it
-targets one project directly rather than a whole solution).
+**What you change.** Only `clicktest.config`: the solution to build, the Click test project, the test filter and the built `.exe` ([tutorial 7.2](tutorial.md#72-describe-your-app-in-clicktestconfig)).
 
-**How to check it worked.** `clicktest run --target local` on the Target itself (no
-scheduled task, no lock — the fastest way to see your project's own tests run at all);
-then `clicktest run --target ssh://user@host` from your own machine, which exercises the
-scheduled task, the fetch and the queue. The last line of output is always
-`Evidence: evidence/<run-id>`, except on exit 5 (a wrong call); open
-`evidence/<run-id>/<test name>.png` to see the app. See `docs/run-command.md` for every
-exit code and `docs/flaky-click-test-policy.md` for how a test waits and why a failed one
-is never retried.
+**What you get without asking.** One lock per machine, so several agents (or an agent and a person) take turns at its one desktop, in both modes. A waiting run names the holder every 30 seconds and gives up with exit 6 after `--wait` minutes; a lock left by a dead run is taken over. Ctrl-C on an `ssh://` run stops it on the Target. `clicktest restore` reboots a Target whose Desktop session broke, and waits until it is ready again.
 
-**If more than one agent will share the Target:** nothing extra to do — the lock, the
-wait-and-report message, the stale-lock takeover and the per-run folders are already in
-`lib/clicktest/lock.sh` and run unconditionally in `ssh://` mode.
+**What does not fit every app yet.** `clicktest explore start` starts the app with the example app's arguments (`--database`, `--today`). See [known limitations](known-limitations.md#explore).
 
-**Choices this made for you:** the Target's two modes, the exit codes, the Evidence
-shape, and how several agents share one Target — see the choices table below.
+## 3. The Click tests
 
-## 3. The first Click test
+**What you take.** From `tests/FrontDesk.ClickTests/Shared/`: `ClickTestEvidence.cs` and `ClickTestWait.cs` unchanged, and `ClickTestBase.cs` with its app-specific lines changed. The pattern: one page object per window, the only place that knows its `AutomationId`s; a test body in Given, When and Then with no id, no FlaUI call and no wait; no sleeps and no retries ([docs/flaky-click-test-policy.md](flaky-click-test-policy.md)).
 
-**What to do.** Pick the test tool and the pattern your Click tests will follow, write
-one page-object class per window, and bind each test to a Scenario by a naming
-convention CI can check without extra tooling.
+**What you change.** The app's locator and its start state replace `FrontDeskAppLocator.cs` and `FixtureDatabase.cs`; the page objects and tests are your own. The exact recipe, with the lines of `ClickTestBase.cs` that name the example app: [tutorial 7.3](tutorial.md#73-the-click-test-project-from-nothing).
 
-**What to copy.** The pattern, not the code: one page-object class per window (worked
-example: `tests/FrontDesk.ClickTests/FrontDeskWindow.cs`), the only place that knows that
-window's control ids and calls the UI Automation library; a test body in three parts
-(`// Given`, `// When`, `// Then`) with no id, no library call and no wait of its own
-(worked example: `tests/FrontDesk.ClickTests/FrontDeskClickTests.cs`'s
-`AS_1_Search_for_a_member`); one shared base class that starts the app against its own
-copy of a fixture, captures the Evidence and closes it
-(`tests/FrontDesk.ClickTests/Shared/ClickTestBase.cs`); one polled-wait helper with named
-limits and no sleeps, no retries (`tests/FrontDesk.ClickTests/Shared/ClickTestWait.cs`).
-Also copy the `AutomationId` convention: the control's `Name`, `<Purpose><ControlType>` in
-PascalCase, static and unique within its window, with rows in a grid or list found by
-content, never by id — and the unit test that enforces it
-(`tests/FrontDesk.UnitTests/AutomationIdRuleChecker.cs`).
+**The naming rule.** A Click test's class carries the category `Spec-<n>` and its method name starts with the Scenario id (`AS_1_...` for `AS-1`). The pull request comment matches on both, read from the source file, because a TRX report carries no category.
 
-**How to check it worked.** `clicktest run` passes with your first test green, and the
-`AutomationId` unit test fails on an empty, default or duplicate name if you break the
-convention on purpose.
-
-**Choices this made for you:** the test tool and the Scenario-to-test binding, and the
-`AutomationId` conventions — see the choices table below.
+**Worth taking too.** The `AutomationId` convention ([ADR 0006](adr/0006-front-desk-automationid-conventions.md)): the control's `Name`, `<Purpose><ControlType>` in PascalCase, static and unique in its window, grid rows found by content. And the unit test that checks every control of a WinForms form has one: `tests/FrontDesk.UnitTests/AutomationIdRuleChecker.cs`.
 
 ## 4. The Outer loop
 
-**What to do.** Run the same tests on every pull request, pinned to a named runner image
-(not `-latest`), and upload the Evidence so a reviewer can open it.
+**What you take.** A workflow that runs `./clicktest run --target local` on GitHub's hosted Windows runner and uploads the Evidence. For the evidence page and the per-Scenario comment, also `src/PrComment/`, `src/PrComment.Core/` (plain `net8.0`) and `.github/workflows/evidence-branch-cleanup.yml`.
 
-**What to copy.** `.github/workflows/front-desk-click-test.yml`'s shape: `runs-on:
-windows-2025` (a named image, not `windows-latest`, so a move to a newer one is its own
-deliberate pull request), `clicktest run --target local`, then
-`actions/upload-artifact@v4` for the `evidence/` folder. If you also want a
-Scenario-by-Scenario pull request comment, copy `src/PrComment.Core` and `src/PrComment`
-(plain net8.0, no Windows dependency) and the workflow's last two steps — but read
-`docs/known-limitations.md` first for what they still assume (one Click test project, no
-comment pagination past 100 comments, and a text-based scan of your test source for its
-`[Category]` attribute, because a TRX report carries no category information at all).
+**What you change.** The runner image, the .NET version and the Click test folder. The minimal workflow, with each place to change marked: [tutorial 7.6](tutorial.md#76-the-outer-loop-workflow).
 
-**How to check it worked.** Open a pull request; the Outer loop's check turns green (or
-red, with Evidence linked) on the same commit the Inner loop already tested.
-
-**Choices this made for you:** the hosted runner and the pinned image — see the choices
-table below.
+**What a reviewer sees.** One comment per pull request with each Scenario of the Spec, its result and its screenshot, and `evidence.html` in the artifact. A pull request that mentions no Spec gets a plain "no Spec" comment and stays green.
 
 ## 5. The agent
 
-**What to do.** Give the coding agent a small, fixed set of scripts to look at the
-running app before it writes a test, and a skill that tells it the standing rule: unit
-tests first with TDD, then one Click test per Scenario.
+**What you take.** The [`click-test`](../.agents/skills/click-test/SKILL.md) skill: explore the running app with `./clicktest explore`, find or add the `AutomationId`, write the page object and the test, run it. The [`setup-clicktest`](../.agents/skills/setup-clicktest/SKILL.md) skill, if people will set this up with an agent. The standing rule in `AGENTS.md`: unit tests first with TDD, then one Click test per Scenario on the ticket's `Covers:` line.
 
-**What to copy.** The four explore scripts' shape (`.agents/skills/click-test/scripts/`:
-start/stop the app, screenshot it, dump its UI tree, act on one element by
-`AutomationId`) and the `click-test` skill itself
-(`.agents/skills/click-test/SKILL.md`), adjusted only for your app's launch arguments and
-fixture. Point `AGENTS.md` at the skill with the standing rule — see this repo's own
-`AGENTS.md` for the exact wording. Decide for yourself whether an MCP server is needed
-only after an agent has tried to build one feature from nothing but the Scenario text and
-these scripts; this repo's own trial (ADR 0010) found no gap the scripts did not already
-close.
+**What you change.** The skill's examples name the example app's start arguments and fixture; put your app's in their place.
 
-**How to check it worked.** An agent builds one Scenario it has not seen before, using
-only the explore scripts and the Scenario's own wording — no element name supplied by a
-person.
-
-**Choices this made for you:** the skills, and whether an MCP server is needed — see the
-choices table below.
+**What was decided for you.** No MCP server: an agent built one feature from the Scenario text and the explore commands alone, and found no gap ([ADR 0010](adr/0010-mcp-server-verdict-and-subscription-status-build.md)).
 
 ## 6. The whole chain
 
-**What to do.** Run one feature from a Spec to a merged pull request, with
-`implement-spec` (unchanged) driving the agent, so the whole chain is proven end to end
-rather than assembled from parts that were only tested in isolation.
+Take one feature from a Spec to a merged pull request: the Spec's Scenarios in a fenced `gherkin` block ([tutorial 7.4](tutorial.md#74-the-first-spec-and-scenario)), tickets that each name the Scenarios they cover, an agent that builds each ticket with TDD and its Click tests, the Inner loop green, then the Outer loop green with the comment. Then break something on purpose and check that both loops turn red with Evidence that shows why: the proof that green means what it says.
 
-**What to copy.** Nothing new — this step is the first five working together. Use
-`spec-to-scenarios` (installed from `phassle/skills`, not written again per repo — see
-[ADR 0002](adr/0002-how-a-spec-gets-its-gherkin.md)) to turn your own Spec's acceptance
-criteria into Gherkin Scenarios with stable ids, substituting the Readiness check and your
-app's launch arguments for its Playwright-worded Environment step by hand until
-`docs/proposals/spec-to-scenarios-desktop.md`'s fixes land upstream.
+The `spec-to-scenarios` skill turns a Spec's acceptance criteria into Scenarios with stable ids ([ADR 0002](adr/0002-how-a-spec-gets-its-gherkin.md)). It is still worded for a web project; see [known limitations](known-limitations.md#the-two-loops).
 
-**How to check it worked.** A real pull request, built by `implement-spec`, where the
-Inner loop and the Outer loop both ran the same Click test and both turned green, with a
-reviewer able to see the result per Scenario. Then break something on purpose and confirm
-both loops turn red with Evidence that shows why — the proof that a green run means what
-it claims.
+## What you must decide
 
-**Choices this made for you:** that `implement-spec` is used unchanged, and which upstream
-commit it is pinned to — see [ADR 0005 in the Spec's "The agent" section](https://github.com/phassle/App-QA-POC/issues/40)
-and `tests/repo/verify_skills_byte_identical.sh`, the check that keeps it that way.
+| Decision | Choices | Where it matters |
+|---|---|---|
+| Where the Inner loop runs | each developer's own Windows machine; a shared Target over SSH; the agent on the Target | [tutorial, "How it fits together"](tutorial.md#how-it-fits-together) |
+| The Windows edition of a Target | Windows Server with Desktop Experience (no client licence) by default; Windows 11 only with a confirmed per-user licence | [tutorial 3.3](tutorial.md#33-azure-login-and-the-windows-licence), `docs/research/windows-licence.md` |
+| The app's start state for a test | a copied fixture file, a test database, a clean settings folder, a fixed date | [tutorial 7.3](tutorial.md#73-the-click-test-project-from-nothing) |
+| A sign-in | a test account, or only the sign-in dialog is testable | [tutorial 8.3](tutorial.md#83-look-at-the-app-before-writing-a-scenario) |
+| What a pull request shows | the Evidence artifact only, or also the evidence page and the comment | [tutorial 7.6](tutorial.md#76-the-outer-loop-workflow) |
+| The runner image | a named image such as `windows-2025`, never `-latest`, so a move is its own pull request | [ADR 0001](adr/0001-test-tool-and-hosted-runner.md) |
+
+## What it costs to keep
+
+- **A Target in Azure costs money while it runs.** `Standard_D4s_v5`; it stops itself at 18:00 UTC and a stopped machine costs only its disk. Its Tailscale key must not expire ([tutorial 3.6](tutorial.md#36-stop-tailscale-from-logging-the-target-out)).
+- **The two loops run on different Windows versions** (Windows 11 or Server on the Target, Windows Server 2025 on the runner). Re-measure that your app behaves the same in both; a test can be green in one and red in the other.
+- **A move to a new runner image is a pull request of its own**, with the Click tests as the check.
+- **.NET 8 is out of support.** The example app, the shared test files and `PrComment` target it. Moving to a newer long-term release is still to do.
+- **Package versions:** FlaUI, NUnit and the test SDK are pinned in the Click test project; update them on purpose, with a Click test run.
+- **Every `AutomationId` is part of the contract** between the app and its Click tests. Renaming one breaks a test; the unit test in section 3 catches a missing one.
+- **What is still unproven** is listed in [docs/known-limitations.md](known-limitations.md). Read it before you rely on a part.
 
 ## Every choice, and its record
 
 | Choice | What was chosen | Record |
 |---|---|---|
-| Both loops' run environments | Outer loop: GitHub's hosted Windows runner, pinned to `windows-2025`. Inner loop: a Windows 11 Target reached over SSH. The two differ on purpose; the risk is accepted and tracked (see known limitations). | [ADR 0001](adr/0001-test-tool-and-hosted-runner.md) |
-| The test tool and the binding | FlaUI's UIA3 library, under NUnit. A Click test carries the NUnit category `Spec-<n>` and a method name starting with the Scenario id; CI matches on both, read from the test source (a TRX report carries no category of its own). | [ADR 0001](adr/0001-test-tool-and-hosted-runner.md), [ADR 0008](adr/0008-pr-comment-per-scenario.md) |
-| The skills, and whether an MCP server is needed | A `click-test` skill plus four explore scripts (start/stop, screenshot, tree dump, act by `AutomationId`); no MCP server, a verdict reached only after an agent built one feature from the Scenario text alone. | [ADR 0009](adr/0009-click-test-pattern-and-explore-scripts.md), [ADR 0010](adr/0010-mcp-server-verdict-and-subscription-status-build.md) |
-| The Target contract, its two modes, and the Readiness check | A Windows machine with a Desktop session, an SSH address, .NET and git. `local` (the caller is already on the Target) and `ssh://user@host[:port]` (fetched and built there). `clicktest check` is read-only and fails below 1024×768. | [ADR 0003](adr/0003-run-over-ssh.md), `docs/run-command.md` |
-| The model for several agents on one Target | One lock file covering only the test step (not the build); a waiting run prints who holds it and gives up after a configurable wait; a stale lock is taken over; each run gets its own folder. | [ADR 0007](adr/0007-queue-lock-and-isolation.md) |
-| The `AutomationId` conventions | The control's `Name`; `<Purpose><ControlType>` in PascalCase, static and unique within its window; rows in a grid or list found by content, never by id. | [ADR 0006](adr/0006-front-desk-automationid-conventions.md) |
-| The Windows licence | Windows Server with Desktop Experience by default, needing no client licence. Windows 11 Enterprise only once a qualifying per-user licence (Microsoft 365 or Windows Enterprise/VDA E3/E5) is confirmed for the subscription. | [ticket #5](https://github.com/phassle/App-QA-POC/issues/5), `docs/research/windows-licence.md`, `infra/azure/HUMAN-CHECKLIST.md` |
+| The test tool and the binding | FlaUI's UIA3 library under NUnit. A Click test carries the category `Spec-<n>` and a method name starting with the Scenario id. | [ADR 0001](adr/0001-test-tool-and-hosted-runner.md), [ADR 0008](adr/0008-pr-comment-per-scenario.md) |
+| Both loops' environments | Outer loop: GitHub's hosted runner, pinned to `windows-2025`. Inner loop: a Windows desktop, your own or a Target over SSH. | [ADR 0001](adr/0001-test-tool-and-hosted-runner.md), [ADR 0003](adr/0003-run-over-ssh.md) |
+| The Run command | One PowerShell engine on the Windows machine; a thin bash client; `local` or `ssh://user@host[:port]`. | [ADR 0015](adr/0015-one-powershell-engine.md), [docs/run-command.md](run-command.md) |
+| Several agents on one machine | One lock per machine, also in `local` mode; a waiting run names the holder; a stale lock is taken over; each run has its own folder. | [ADR 0007](adr/0007-queue-lock-and-isolation.md), [ADR 0015](adr/0015-one-powershell-engine.md) |
+| Waits and retries | Polled waits with named limits; no sleeps; no retries. | [ADR 0004](adr/0004-flaky-click-test-policy.md) |
+| The `AutomationId` conventions | The control's `Name`; `<Purpose><ControlType>`; static and unique in its window; rows found by content. | [ADR 0006](adr/0006-front-desk-automationid-conventions.md) |
+| The skills, and no MCP server | The `click-test` skill and `clicktest explore`. | [ADR 0009](adr/0009-click-test-pattern-and-explore-scripts.md), [ADR 0010](adr/0010-mcp-server-verdict-and-subscription-status-build.md) |
+| The agent on the Target | Claude Code in an SSH session on the Target, testing through `ssh://agent@localhost`. | [ADR 0013](adr/0013-agent-on-the-target-over-ssh.md) |
+| What a reviewer sees | The evidence page in the artifact; screenshots in the comment from a branch per pull request. | [ADR 0014](adr/0014-evidence-page-and-evidence-branch.md) |
 
-## Known limitations
-
-The full, running list is `docs/known-limitations.md` — read it before you adopt this;
-every bullet names the ticket that found it. Two apply to any team that adopts this, not
-only to this demo:
-
-- **There is no video.** The screenshot at the end of every Click test and the UI
-  Automation tree dump on failure are the Evidence. Video was decided out of scope for
-  this Spec (see [ticket #16](https://github.com/phassle/App-QA-POC/issues/16) and the
-  follow-up issues below); plan for it separately if your team needs it.
-- **The Inner loop and the Outer loop run on different Windows versions** (Windows 11 in
-  the Inner loop, Windows Server 2025 on the Outer loop's hosted runner). UI Automation
-  parity between the two is unverified; a Click test can be green in one loop and red in
-  the other. Accepted as a risk here; re-measure it for your own app rather than assuming
-  it carries over.
-
-Two more are specific to how far this repo's own demo got, not to the approach itself —
-know these before you read this repo's "Done" as "finished":
-
-- **[Ticket #42](https://github.com/phassle/App-QA-POC/issues/42)'s Azure Target has three
-  acceptance checks still open**, each needing a person with Azure access following
-  `infra/azure/HUMAN-CHECKLIST.md`: the create script rejecting a wide-open SSH source, a
-  precondition broken on purpose, and delete-and-recreate giving a working Target again.
-- **`clicktest restore` reboots the Target to recover a disconnected Remote Desktop
-  session** ([ticket #44](https://github.com/phassle/App-QA-POC/issues/44), shown live on
-  2026-12-03). `tscon` over SSH did not reconnect the session. Leave Remote Desktop with the
-  "Disconnect to console" desktop shortcut to avoid the reboot. See ADR 0003.
-
-## Follow-up issues
-
-What remains after this demo, each linked to [Spec #40](https://github.com/phassle/App-QA-POC/issues/40):
+## Open follow-ups
 
 | Issue | What it tracks |
 |---|---|
-| [#15](https://github.com/phassle/App-QA-POC/issues/15) Aspire for starting the app and the backend | Parked; commented with this ticket's wrap-up, left open |
-| [#16](https://github.com/phassle/App-QA-POC/issues/16) Recorder and review for click tests, like Xcode | Parked; this is the tracked follow-up for the missing video, commented, left open |
-| [#17](https://github.com/phassle/App-QA-POC/issues/17) Parallel environments: one Windows machine per agent | Parked; commented with what the one-Target-and-a-queue demo showed, left open |
-| [#18](https://github.com/phassle/App-QA-POC/issues/18) Survey the companies' real apps and how well they expose UI Automation | Parked; commented noting the likely next real app, left open |
-| New: swap the front desk fixture for beefcake's real seed | The fixture is a mock, not beefcake's own seed (no read access to `Monterro-External/beefcake-platform` when it was built) — see [ADR 0005](adr/0005-front-desk-data-source-and-ui-framework.md) and `fixtures/front-desk/NOTE.md` |
-| New: `PrComment`'s `FindSpec` should keep trying candidates | A pull request body that mentions an unrelated issue earlier in sort order than the real ticket makes the PR comment script fail outright instead of finding the right Spec — measured live on PR #59, not fixed; see `docs/known-limitations.md` |
-
-The next real app this approach is likely to be adopted for was not yet chosen. Its repo was
-not available to read while writing this guide, so this guide makes no claim about its
-tech stack, its data access, or how well its UI exposes itself to UI Automation — treat
-every choice above as a starting point to re-measure, not an assumption that carries over.
+| [#15](https://github.com/phassle/App-QA-POC/issues/15) | Starting the app and its backend with Aspire |
+| [#16](https://github.com/phassle/App-QA-POC/issues/16) | A recorder and review for Click tests, and video |
+| [#17](https://github.com/phassle/App-QA-POC/issues/17) | One Windows machine per agent, instead of a queue |
+| [#18](https://github.com/phassle/App-QA-POC/issues/18) | How well real apps expose UI Automation |
+| [#62](https://github.com/phassle/App-QA-POC/issues/62) | A real seed for the example app's fixture |
+| [#68](https://github.com/phassle/App-QA-POC/issues/68) | The Target picks up Specs by itself |
