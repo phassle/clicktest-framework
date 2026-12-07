@@ -1,0 +1,59 @@
+# Unit tests for lib/clicktest/win/Readiness.ps1: the Readiness check's
+# verdict over facts, and reading quser's output.
+#   powershell -NoProfile -File tests/clicktest/win_readiness_test.ps1
+$ErrorActionPreference = 'Stop'
+$repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+. (Join-Path $PSScriptRoot 'win_assert.ps1')
+. (Join-Path $repoRoot 'lib/clicktest/win/Readiness.ps1')
+
+function New-Facts {
+    param($Session = 'Active', $Width = 1024, $Height = 768, $DotNet = '8.0.100', $Git = 'git version 2.47.0')
+    [PSCustomObject]@{ SessionState = $Session; Width = $Width; Height = $Height; DotNetVersion = $DotNet; GitVersion = $Git }
+}
+
+$ready = Get-ReadinessVerdict -Facts (New-Facts)
+Assert-True $ready.Ready 'an active session at 1024x768 with .NET and git is ready'
+Assert-Eq 0 $ready.Reasons.Count 'a ready verdict has no reasons'
+Assert-Eq '1024x768' $ready.Resolution 'the verdict reports the resolution'
+
+$verdict = Get-ReadinessVerdict -Facts (New-Facts -Session 'Disconnected')
+Assert-True (-not $verdict.Ready) 'a disconnected session is not ready'
+Assert-True $verdict.Disconnected 'the verdict says the session is disconnected'
+Assert-True (($verdict.Reasons -join ' ') -like '*disconnected*') 'the reason names the disconnected session'
+
+$verdict = Get-ReadinessVerdict -Facts (New-Facts -Session 'Unknown')
+Assert-True (-not $verdict.Ready) 'an unknown session state is not ready'
+Assert-True (-not $verdict.Disconnected) 'an unknown session state is not called disconnected'
+Assert-True (($verdict.Reasons -join ' ') -like '*quser*') 'the reason says the session state could not be read'
+
+Assert-True (-not (Get-ReadinessVerdict -Facts (New-Facts -Width 1280 -Height 720)).Ready) '1280x720 is too short'
+Assert-True (-not (Get-ReadinessVerdict -Facts (New-Facts -DotNet $null)).Ready) 'no .NET is not ready'
+Assert-True (-not (Get-ReadinessVerdict -Facts (New-Facts -Git '')).Ready) 'no git is not ready'
+$all = Get-ReadinessVerdict -Facts (New-Facts -Session 'Disconnected' -Width 640 -Height 480 -DotNet $null -Git $null)
+Assert-Eq 4 $all.Reasons.Count 'every broken precondition gets its own reason'
+
+$header = ' USERNAME              SESSIONNAME        ID  STATE   IDLE TIME  LOGON TIME'
+Assert-Eq 'Active' (Get-SessionStateFromQuser -Lines @($header, '>agent                 console             1  Active      none   12/6/2026 10:53 AM')) 'an Active row is Active'
+Assert-Eq 'Disconnected' (Get-SessionStateFromQuser -Lines @($header, ' agent                                     2  Disc        none   12/6/2026 10:53 AM')) 'a Disc row only is Disconnected'
+Assert-Eq 'Disconnected' (Get-SessionStateFromQuser -Lines @()) 'no sessions at all is Disconnected'
+Assert-Eq 'Active' (Get-SessionStateFromQuser -Lines @($header, ' other  2  Disc  none  x', ' agent  console  1  Active  none  x')) 'any Active row counts'
+
+$activeLines = @($header, ' agent  console  1  Active  none  x')
+Assert-Eq 'Active' (Get-SessionState -Route 'Direct' -QuserLines $null) 'a process already in a Desktop session needs no quser'
+Assert-Eq 'Active' (Get-SessionState -Route 'Direct' -QuserLines @($header)) 'a process already in a Desktop session is not judged by quser'
+Assert-Eq 'Unknown' (Get-SessionState -Route 'Task' -QuserLines $null) 'from session 0 without quser the state is unknown'
+Assert-Eq 'Active' (Get-SessionState -Route 'Task' -QuserLines $activeLines) 'from session 0 quser decides: Active'
+Assert-Eq 'Disconnected' (Get-SessionState -Route 'Task' -QuserLines @($header)) 'from session 0 quser decides: no session'
+
+$text = Format-CheckReport -Verdict $ready
+Assert-Eq 'Resolution: 1024x768' $text[0] 'the check report starts with the resolution'
+Assert-Eq 'Target is ready.' $text[-1] 'a ready report ends with Target is ready.'
+
+$text = Format-NotReadyText -Verdict (Get-ReadinessVerdict -Facts (New-Facts -Session 'Disconnected')) -Target 'ssh://agent@host'
+Assert-Eq 'Target is not ready:' $text[0] 'the not-ready text starts with its heading'
+Assert-True ($text[1] -like '  - *') 'each reason is a list item'
+Assert-Eq 'Restore the Desktop session with: clicktest restore --target ssh://agent@host' $text[-1] 'a disconnected ssh:// Target names the restore command'
+$text = Format-NotReadyText -Verdict (Get-ReadinessVerdict -Facts (New-Facts -Session 'Disconnected')) -Target 'local'
+Assert-True (-not (($text -join ' ') -like '*clicktest restore*')) 'local mode does not name restore, which is ssh:// only'
+
+Complete-Tests

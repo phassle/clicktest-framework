@@ -16,6 +16,8 @@ source "$CLICKTEST_LIB_DIR/run.sh"
 source "$CLICKTEST_LIB_DIR/lock.sh"
 # shellcheck source=lib/clicktest/restore.sh
 source "$CLICKTEST_LIB_DIR/restore.sh"
+# shellcheck source=lib/clicktest/engine.sh
+source "$CLICKTEST_LIB_DIR/engine.sh"
 
 usage() {
   cat <<'EOF' >&2
@@ -105,6 +107,12 @@ main() {
         ;;
     esac
   done
+
+  # CLICKTEST_ENGINE=ps runs check and run on the PowerShell engine
+  # (lib/clicktest/win). It is not the default yet.
+  if [[ "${CLICKTEST_ENGINE:-}" == "ps" && ( "$subcommand" == "check" || "$subcommand" == "run" ) ]]; then
+    engine_ps "$subcommand" "$target_flag" "$timeout_flag" "$wait_flag"
+  fi
 
   case "$subcommand" in
     check)

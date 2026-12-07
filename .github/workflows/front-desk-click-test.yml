@@ -27,7 +27,7 @@ permissions:
 jobs:
   click-test:
     runs-on: windows-2025
-    timeout-minutes: 15
+    timeout-minutes: 25
     # `issues: read` and `pull-requests: read` let PrComment find the Spec
     # behind the pull request for the evidence page. Naming any scope drops
     # every unnamed one to none (found live in ticket 47). This job builds
@@ -56,6 +56,23 @@ jobs:
       # it is not repeated here.
       - name: Unit tests (AutomationId)
         run: dotnet test tests/FrontDesk.UnitTests/FrontDesk.UnitTests.csproj --configuration Release
+
+      # The PowerShell engine's unit tests under Windows PowerShell 5.1, the
+      # version a Target has; checks.yml runs them under pwsh 7 on Linux.
+      # Prints the session and quser first: the engine relies on them.
+      - name: PowerShell engine unit tests (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          Write-Output "Session id: $((Get-Process -Id $PID).SessionId)"
+          cmd /c "quser 2>&1"
+          $failed = 0
+          foreach ($test in Get-ChildItem tests/clicktest -Filter 'win_*_test.ps1') {
+            Write-Output "== $($test.Name) =="
+            powershell -NoProfile -ExecutionPolicy Bypass -File $test.FullName
+            if ($LASTEXITCODE -ne 0) { $failed++ }
+          }
+          if ($failed) { throw "$failed test file(s) failed." }
+          exit 0
 
       - name: Run the Click tests (clicktest run --target local)
         shell: bash
@@ -97,6 +114,25 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: click-test-evidence
+          path: evidence
+          if-no-files-found: warn
+
+      # The same Click tests on the PowerShell engine (CLICKTEST_ENGINE=ps),
+      # not the default yet. It runs after the bash engine's Evidence is
+      # uploaded and moves that aside, so the page, the artifact and the
+      # comment still come from the bash engine's run.
+      - name: Run the Click tests on the PowerShell engine (CLICKTEST_ENGINE=ps)
+        id: ps-engine
+        shell: bash
+        run: |
+          mv evidence evidence-bash-engine
+          CLICKTEST_ENGINE="ps" bash ./clicktest run --target local
+
+      - name: Upload the PowerShell engine's Evidence
+        if: always() && steps.ps-engine.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: click-test-evidence-ps
           path: evidence
           if-no-files-found: warn
 
