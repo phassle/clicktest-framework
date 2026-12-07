@@ -15,6 +15,7 @@
 **Measured (2026-12-07).**
 
 - The Target `vm-appqapoc-01`: `choco install -y --no-progress dotnet-10.0-sdk`, the command `bootstrap.ps1` now runs, put 10.0.404 beside the 8.0.428 and 9.0.321 SDKs already there. No reboot. `./clicktest check` passed, and `./clicktest run` passed 12 of 12 Click tests.
+- Another app, installed with the installer, its app on `net8.0-windows`: the installer run again as an update wrote `dotnet-sdks.sh` and updated `click-test.yml`, `PrComment` and the doctor, and left the app's own files alone. Its Outer loop named `10.0.x, 8.0.x`, passed, and posted the Scenario comment. With the app moved to `net10.0-windows` in the project files alone, it named `10.0.x` and passed again. The hosted `windows-2025` image already has both SDKs, so `setup-dotnet` downloaded neither; a version missing from the image has not been tried.
 
 **Considered options**
 
