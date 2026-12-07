@@ -111,5 +111,4 @@ The `spec-to-scenarios` skill turns a Spec's acceptance criteria into Scenarios 
 | [#16](https://github.com/phassle/App-QA-POC/issues/16) | A recorder and review for Click tests, and video |
 | [#17](https://github.com/phassle/App-QA-POC/issues/17) | One Windows machine per agent, instead of a queue |
 | [#18](https://github.com/phassle/App-QA-POC/issues/18) | How well real apps expose UI Automation |
-| [#62](https://github.com/phassle/App-QA-POC/issues/62) | A real seed for the example app's fixture |
 | [#68](https://github.com/phassle/App-QA-POC/issues/68) | The Target picks up Specs by itself |
