@@ -17,7 +17,7 @@
          a thin ADO.NET driver, not an ORM, and its native SQLite engine is
          bundled per platform, so it restores and runs on macOS, Linux and
          Windows alike. -->
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.10" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
   </ItemGroup>
 
 </Project>
