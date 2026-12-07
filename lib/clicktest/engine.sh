@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
 # The client side of the PowerShell engine (lib/clicktest/win), which
-# CLICKTEST_ENGINE=ps selects for check and run. It decides where the engine
-# runs and carries the code there and the Evidence back; the engine does the
-# rest. Needs common.sh, run.sh and lock.sh sourced.
+# CLICKTEST_ENGINE=ps selects for check, run, restore and explore. It decides
+# where the engine runs and carries the code there and the Evidence back;
+# the engine does the rest. Needs common.sh, run.sh and lock.sh sourced.
 
-# engine_ps SUBCOMMAND TARGET_FLAG TIMEOUT_FLAG WAIT_FLAG
-# Runs check or run on the PowerShell engine and exits with its exit code.
+# How long restore waits for a rebooted Target, in minutes, without --wait.
+readonly ENGINE_PS_RESTORE_WAIT_MINUTES=10
+
+# engine_ps SUBCOMMAND TARGET_FLAG TIMEOUT_FLAG WAIT_FLAG [FORCE_FLAG]
+# Runs check, run or restore on the PowerShell engine and exits with its
+# exit code.
 engine_ps() {
-  local subcommand="$1" target_flag="$2" timeout_flag="$3" wait_flag="$4"
+  local subcommand="$1" target_flag="$2" timeout_flag="$3" wait_flag="$4" force_flag="${5:-false}"
   local repo_dir
   repo_dir="$(cd "$CLICKTEST_LIB_DIR/../.." && pwd)"
 
@@ -18,46 +22,135 @@ engine_ps() {
     exit 5
   fi
 
+  if [[ "$subcommand" == "restore" ]]; then
+    _engine_ps_restore "$target" "$repo_dir" "$wait_flag" "$force_flag"
+  fi
+
   if [[ "$target" == "local" ]]; then
     local options=()
     if [[ "$subcommand" == "run" ]]; then
       [[ -n "$timeout_flag" ]] && options+=(-Timeout "$timeout_flag")
       [[ -n "$wait_flag" ]] && options+=(-Wait "$wait_flag")
     fi
-    local shell="powershell"
-    command -v powershell >/dev/null 2>&1 || shell="pwsh"
-    "$shell" -NoProfile -ExecutionPolicy Bypass -File "$CLICKTEST_LIB_DIR/win/Clicktest.ps1" "$subcommand" \
+    "$(_engine_ps_shell)" -NoProfile -ExecutionPolicy Bypass -File "$CLICKTEST_LIB_DIR/win/Clicktest.ps1" "$subcommand" \
       -SourceDir "$repo_dir" -Target local ${options[@]+"${options[@]}"}
     exit $?
   fi
 
   if [[ "$subcommand" == "check" ]]; then
-    _engine_ps_ssh_check "$target" "$repo_dir"
-  else
-    _engine_ps_ssh_run "$target" "$repo_dir" "$timeout_flag" "$wait_flag"
+    local status=0
+    _engine_ps_ssh_engine "$target" "$repo_dir" check -Target "'$target'" || status=$?
+    if [[ "$status" -ne 0 && "$status" -ne 3 ]]; then
+      echo "Could not reach the Target at '$target'." >&2
+      exit 3
+    fi
+    exit "$status"
   fi
+  _engine_ps_ssh_run "$target" "$repo_dir" "$timeout_flag" "$wait_flag"
 }
 
-# _engine_ps_ssh_check TARGET REPO_DIR
-# Sends the engine from the working tree to a folder of its own, runs check
-# there, and removes the folder. Needs no commit.
-_engine_ps_ssh_check() {
+# _engine_ps_shell: Windows PowerShell, or pwsh where it is missing.
+_engine_ps_shell() {
+  if command -v powershell >/dev/null 2>&1; then echo powershell; else echo pwsh; fi
+}
+
+# _engine_ps_ssh_engine TARGET REPO_DIR ENGINE_ARGS...
+# Sends the engine from the working tree to a folder of its own, runs
+# Clicktest.ps1 with ENGINE_ARGS there, and removes the folder. Needs no
+# commit. Returns the engine's exit code, or ssh's (255) when it failed.
+_engine_ps_ssh_engine() {
   local target="$1" repo_dir="$2"
+  shift 2
   local dir
-  dir="$RUN_REMOTE_BASE_DIR/check-$(date -u +%Y%m%dT%H%M%SZ)-$(run_id_random_suffix)"
+  dir="$RUN_REMOTE_BASE_DIR/engine-$(date -u +%Y%m%dT%H%M%SZ)-$(run_id_random_suffix)"
   local status=255
   if ssh_exec "$target" "New-Item -ItemType Directory -Force -Path '$dir' | Out-Null" >/dev/null &&
     (COPYFILE_DISABLE=1 tar -cf - -C "$repo_dir" lib/clicktest/win | ssh_send_archive "$target" "$dir"); then
     status=0
-    ssh_exec "$target" "powershell -NoProfile -ExecutionPolicy Bypass -File '$dir/lib/clicktest/win/Clicktest.ps1' check -Target '$target'; exit \$LASTEXITCODE" || status=$?
+    ssh_exec "$target" "powershell -NoProfile -ExecutionPolicy Bypass -File '$dir/lib/clicktest/win/Clicktest.ps1' $*; exit \$LASTEXITCODE" || status=$?
   fi
   ssh_exec "$target" "Remove-Item -Recurse -Force '$dir' -ErrorAction SilentlyContinue" >/dev/null 2>&1 || true
-  if [[ "$status" -ne 0 && "$status" -ne 3 ]]; then
-    echo "Could not reach the Target at '$target'." >&2
-    exit 3
-  fi
-  exit "$status"
+  return "$status"
 }
+
+# _engine_ps_restore TARGET REPO_DIR WAIT_FLAG FORCE_FLAG
+# The engine says whether the Target is ready (0), busy (6) or needs a
+# reboot (10). On 10 this reboots it and waits for it to come back ready.
+_engine_ps_restore() {
+  local target="$1" repo_dir="$2" wait_flag="$3" force_flag="$4"
+  if [[ "$target" == "local" ]]; then
+    echo "clicktest restore is for an ssh:// Target: a local session has no Remote Desktop session to restore." >&2
+    exit 5
+  fi
+  if [[ -n "$wait_flag" ]] && ! validate_wait_minutes "$wait_flag"; then
+    echo "Malformed --wait: '$wait_flag'. It must be a positive whole number of minutes." >&2
+    exit 5
+  fi
+  local force="" status=0
+  [[ "$force_flag" == "true" ]] && force="-Force"
+  _engine_ps_ssh_engine "$target" "$repo_dir" restore -Target "'$target'" $force || status=$?
+  case "$status" in
+    0 | 6) exit "$status" ;;
+    10) ;;
+    *)
+      echo "Could not reach the Target at '$target'." >&2
+      exit 3
+      ;;
+  esac
+  _engine_ps_reboot_and_wait "$target" "$repo_dir" $((${wait_flag:-$ENGINE_PS_RESTORE_WAIT_MINUTES} * 60))
+  exit $?
+}
+
+# _engine_ps_reboot_and_wait TARGET REPO_DIR LIMIT_SECONDS
+# Reboots TARGET, waits for SSH to stop answering (at most two minutes),
+# then runs the Readiness check every 15 seconds until it passes: auto-logon
+# takes a while after boot. Returns 0 when ready, 3 at LIMIT_SECONDS.
+# The clock, the sleep and both probes are functions, so tests can fake them.
+_engine_ps_reboot_and_wait() {
+  local target="$1" repo_dir="$2" limit="$3"
+  echo "Rebooting the Target at '$target'..."
+  ssh_exec "$target" 'shutdown.exe /r /t 0 /f /c "clicktest restore: the Desktop session was not ready"' >/dev/null 2>&1 || true
+  local start
+  start="$(_engine_ps_now)"
+  while _engine_ps_ssh_answers "$target" && (($(_engine_ps_now) - start < 120)); do
+    _engine_ps_sleep 5
+  done
+  echo "The Target is restarting. Waiting up to $((limit / 60)) minutes for it to be ready..."
+  local report="" elapsed
+  while true; do
+    elapsed=$(($(_engine_ps_now) - start))
+    if report="$(_engine_ps_check_once "$target" "$repo_dir" 2>&1)"; then
+      echo "Target is ready after ${elapsed}s:"
+      echo "$report"
+      return 0
+    fi
+    if ((elapsed >= limit)); then
+      echo "Target is still not ready after ${elapsed}s:" >&2
+      echo "${report:-It does not answer on SSH.}" >&2
+      return 3
+    fi
+    echo "  ${elapsed}s: not ready yet ($(_engine_ps_first_reason "$report"))"
+    _engine_ps_sleep 15
+  done
+}
+
+# _engine_ps_first_reason REPORT: the first reason in a check's report.
+_engine_ps_first_reason() {
+  local line
+  while IFS= read -r line; do
+    if [[ "$line" == "  - "* ]]; then
+      echo "${line#  - }"
+      return
+    fi
+  done <<< "$1"
+  echo "no answer on SSH"
+}
+
+_engine_ps_now() { date -u +%s; }
+_engine_ps_sleep() { sleep "$1"; }
+_engine_ps_ssh_answers() { ssh_exec "$1" "exit 0" >/dev/null 2>&1; }
+_engine_ps_check_once() { _engine_ps_ssh_engine "$1" "$2" check -Target "'$1'"; }
+
 
 # _engine_ps_ssh_run TARGET REPO_DIR TIMEOUT_FLAG WAIT_FLAG
 # Sends the pushed commit into C:/clicktest/runs/<run-id>/src, runs the

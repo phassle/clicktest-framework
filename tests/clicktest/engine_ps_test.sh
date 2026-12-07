@@ -115,8 +115,9 @@ check "without CLICKTEST_ENGINE, check runs the bash engine" contains "$calls" "
 check "and never calls Clicktest.ps1" bash -c '[[ "$1" != *Clicktest.ps1* ]]' _ "$calls"
 
 CLICKTEST_ENGINE=ps run_clicktest restore --target local
-check "restore stays on the bash engine" [ "$status" -eq 5 ]
-check "with its own message" contains "$out" "local"
+check "restore refuses a local Target" [ "$status" -eq 5 ]
+check "with its own message" contains "$out" "local session"
+check "and calls nothing" [ -z "$calls" ]
 
 CLICKTEST_ENGINE=ps run_clicktest run --target nonsense
 check "a malformed Target is refused before anything runs" [ "$status" -eq 5 ]
@@ -172,13 +173,71 @@ check "it says to push" contains "$out" "push it first"
 # --- ssh:// check
 CLICKTEST_ENGINE=ps FAKE_ENGINE_EXIT=3 run_clicktest check --target ssh://agent@host
 check "ssh:// check returns the engine's exit code" [ "$status" -eq 3 ]
-check "check sends the engine into a check folder" contains "$calls" "tar -xf - -C 'C:/clicktest/runs/check-"
+check "check sends the engine into a folder of its own" contains "$calls" "tar -xf - -C 'C:/clicktest/runs/engine-"
 check "and runs Clicktest.ps1 check" contains "$calls" "/lib/clicktest/win/Clicktest.ps1' check -Target 'ssh://agent@host'"
 check "check needs no pushed commit" [ "$status" -ne 5 ]
 
 CLICKTEST_ENGINE=ps FAKE_SSH_EXIT=255 run_clicktest check --target ssh://agent@host
 check "an unreachable Target fails check with 3" [ "$status" -eq 3 ]
 check "and says so" contains "$out" "Could not reach the Target"
+
+# --- ssh:// restore
+CLICKTEST_ENGINE=ps FAKE_ENGINE_EXIT=0 run_clicktest restore --target ssh://agent@host
+check "a ready Target restores with 0" [ "$status" -eq 0 ]
+check "restore asks the engine" contains "$calls" "/lib/clicktest/win/Clicktest.ps1' restore -Target 'ssh://agent@host'"
+check "without --force it passes none" bash -c '[[ "$1" != *"-Target '"'"'ssh://agent@host'"'"' -Force"* ]]' _ "$calls"
+check "a ready Target is not rebooted" bash -c '[[ "$1" != *shutdown* ]]' _ "$calls"
+
+CLICKTEST_ENGINE=ps FAKE_ENGINE_EXIT=6 run_clicktest restore --target ssh://agent@host --force
+check "a busy Target refuses with 6" [ "$status" -eq 6 ]
+check "--force travels" contains "$calls" "restore -Target 'ssh://agent@host' -Force"
+check "a busy Target is not rebooted" bash -c '[[ "$1" != *shutdown* ]]' _ "$calls"
+
+CLICKTEST_ENGINE=ps run_clicktest restore --target ssh://agent@host --wait abc
+check "a malformed --wait is refused" [ "$status" -eq 5 ]
+check "before the Target is touched" [ -z "$calls" ]
+
+CLICKTEST_ENGINE=ps FAKE_SSH_EXIT=255 run_clicktest restore --target ssh://agent@host
+check "an unreachable Target fails restore with 3" [ "$status" -eq 3 ]
+check "without a reboot" bash -c '[[ "$1" != *shutdown* ]]' _ "$calls"
+
+# --- The reboot and the wait after it, with the clock, the sleep and the
+# probes faked: SSH answers until DOWN_AT, the check passes from READY_AT.
+reboot_and_wait() {
+  local limit="$1"
+  DOWN_AT="$2" READY_AT="$3" bash -c '
+    CLICKTEST_LIB_DIR="$1/lib/clicktest"
+    source "$CLICKTEST_LIB_DIR/engine.sh"
+    clock=0
+    _engine_ps_now() { echo "$clock"; }
+    _engine_ps_sleep() { clock=$((clock + $1)); }
+    _engine_ps_ssh_answers() { ((clock < DOWN_AT)); }
+    _engine_ps_check_once() {
+      if ((clock >= READY_AT)); then echo "Target is ready."; return 0; fi
+      echo "  - The Desktop session is not logged on yet."; return 3
+    }
+    ssh_exec() { echo "ssh_exec $2" >> "$FAKE_LOG"; }
+    _engine_ps_reboot_and_wait ssh://agent@host /repo "$2"
+  ' _ "$source_root" "$limit" 2>&1
+}
+
+: > "$FAKE_LOG"
+out="$(reboot_and_wait 600 20 200)"
+status=$?
+check "a Target that comes back ready is 0" [ "$status" -eq 0 ]
+check "the reboot is issued" contains "$(cat "$FAKE_LOG")" "ssh_exec shutdown.exe /r /t 0 /f"
+check "it waits for SSH to go away first" contains "$out" "The Target is restarting"
+check "it shows progress with the reason" contains "$out" "not ready yet (The Desktop session is not logged on yet.)"
+check "it reports the time to ready" contains "$out" "Target is ready after 200s"
+
+out="$(reboot_and_wait 600 100000 300)"
+check "a Target that never stops answering is waited for at most two minutes" contains "$out" "Target is ready after 300s"
+
+out="$(reboot_and_wait 120 20 100000)"
+status=$?
+check "a Target that is not ready at the limit is 3" [ "$status" -eq 3 ]
+check "it says so with the last reason" contains "$out" "still not ready after 125s:"
+check "and the reason" contains "$out" "  - The Desktop session is not logged on yet."
 
 echo
 echo "$tests_run tests, $failures failures"
