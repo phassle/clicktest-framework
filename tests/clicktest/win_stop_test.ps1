@@ -22,7 +22,7 @@ try {
     Start-Sleep -Seconds 1
     Assert-True ($null -eq (Get-Process -Id $step.Id -ErrorAction SilentlyContinue)) 'the run''s step is killed'
     Assert-True (-not (Test-Path -LiteralPath $lockPath)) 'the run''s own lock is released'
-    Assert-True (-not (Test-Path -LiteralPath (Join-Path $runDir 'test.pid'))) 'its pid files are removed, so a reused pid is never killed later'
+    Assert-True (-not (Test-Path -LiteralPath $runDir)) 'its run folder is removed'
 
     Stop-Run -Root $root -RunId 'r1'
     Assert-True $true 'stopping twice is fine'

@@ -134,12 +134,19 @@ function Stop-StaleRun {
     foreach ($task in "clicktest-$RunId", "clicktest-$RunId-shot") { Remove-DesktopTask -TaskName $task }
 }
 
-# `Clicktest.ps1 stop`: ends an interrupted run from outside it. Safe to
-# call twice, and after the run has finished.
+# `Clicktest.ps1 stop`: ends an interrupted run from outside it and removes
+# its run folder. Safe to call twice, and after the run has finished.
 function Stop-Run {
     param([Parameter(Mandatory = $true)] [string] $Root, [Parameter(Mandatory = $true)] [string] $RunId)
-    Stop-StaleRun -RunsDir (Join-Path $Root 'runs') -RunId $RunId
+    $runsDir = Join-Path $Root 'runs'
+    Stop-StaleRun -RunsDir $runsDir -RunId $RunId
     Exit-RunLock -LockPath (Join-Path $Root 'lock.txt') -RunId $RunId
+    # Killed processes take a moment to let go of their files.
+    $runDir = Join-Path $runsDir $RunId
+    for ($try = 0; $try -lt 15 -and (Test-Path -LiteralPath $runDir); $try++) {
+        Remove-Item -LiteralPath $runDir -Recurse -Force -ErrorAction SilentlyContinue
+        if (Test-Path -LiteralPath $runDir) { Start-Sleep -Seconds 1 }
+    }
 }
 
 # Deletes run folders older than 24 hours, except the spared run ids.
