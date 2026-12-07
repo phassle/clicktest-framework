@@ -338,7 +338,7 @@ az vm image list-skus -l swedencentral -p MicrosoftWindowsServer -f WindowsServe
 ### 3.5 Create the machine
 
 **Who:** person, in their own terminal. The agent may write the command out, with a placeholder for the key, but does not run it: the key and the one-time admin password would end up in the agent's transcript.
-**Why:** one script creates the resource group `rg-appqapoc` and the VM (`Standard_D4s_v5`, Trusted Launch, auto-shutdown at 18:00 UTC), then runs `infra/azure/bootstrap.ps1` on it. It costs money while the VM runs; a stopped VM costs only its disk.
+**Why:** one script creates the resource group `rg-appqapoc` and the VM (`Standard_D4s_v5`, Trusted Launch, auto-shutdown at 22:00 UTC), then runs `infra/azure/bootstrap.ps1` on it. It costs money while the VM runs; a stopped VM costs only its disk.
 
 ```mermaid
 flowchart LR
@@ -380,7 +380,7 @@ The full Readiness check comes in 4.1.
 ### 4.1 Start it and run the Readiness check
 
 **Who:** agent.
-**Why:** the VM deallocates every evening at 18:00 UTC to save money; a stopped VM only costs its disk.
+**Why:** the VM deallocates every evening at 22:00 UTC to save money; a stopped VM only costs its disk.
 
 **Do:**
 

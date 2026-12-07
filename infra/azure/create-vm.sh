@@ -39,7 +39,7 @@ VM_SIZE="${VM_SIZE:-Standard_D4s_v5}"
 ADMIN_USER="${ADMIN_USER:-agent}"
 ACCESS="${ACCESS:-tailscale}" # tailscale or public-ip
 SSH_PUBLIC_KEY_FILE="${SSH_PUBLIC_KEY_FILE:-$HOME/.ssh/id_rsa.pub}"
-SHUTDOWN_TIME_UTC="${SHUTDOWN_TIME_UTC:-1800}" # shuts down every evening, 19:00 Swedish winter time
+SHUTDOWN_TIME_UTC="${SHUTDOWN_TIME_UTC:-2200}" # shuts down every evening, 23:00 Swedish winter time (ADR 0017)
 
 # Windows 11 Enterprise in Azure needs a qualifying per-user licence (see
 # docs/research/windows-licence.md and docs/tutorial.md, Part 3). Set

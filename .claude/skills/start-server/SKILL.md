@@ -7,7 +7,7 @@ metadata:
 
 # Start a server
 
-The servers live in `infra/azure/servers.txt`, one per line. They deallocate themselves in the evening (the Target machine at 18:00 UTC). Start them with the script, never by hand with `az`.
+The servers live in `infra/azure/servers.txt`, one per line. They deallocate themselves in the evening (the Target machine at 22:00 UTC). Start them with the script, never by hand with `az`.
 
 ## 1. Know which server
 

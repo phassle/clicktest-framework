@@ -79,7 +79,7 @@ The `spec-to-scenarios` skill turns a Spec's acceptance criteria into Scenarios 
 
 ## What it costs to keep
 
-- **A Target in Azure costs money while it runs.** `Standard_D4s_v5`; it stops itself at 18:00 UTC and a stopped machine costs only its disk. Its Tailscale key must not expire ([tutorial 3.6](tutorial.md#36-stop-tailscale-from-logging-the-target-out)).
+- **A Target in Azure costs money while it runs.** `Standard_D4s_v5`; it stops itself at 22:00 UTC and a stopped machine costs only its disk. Its Tailscale key must not expire ([tutorial 3.6](tutorial.md#36-stop-tailscale-from-logging-the-target-out)).
 - **The two loops run on different Windows versions** (Windows 11 or Server on the Target, Windows Server 2025 on the runner). Re-measure that your app behaves the same in both; a test can be green in one and red in the other.
 - **A move to a new runner image is a pull request of its own**, with the Click tests as the check.
 - **.NET 10 is supported until November 2028.** The example app, the shared test files and `PrComment` target it. Move them to the next long-term release before then.
