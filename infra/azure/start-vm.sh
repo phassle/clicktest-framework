@@ -25,6 +25,8 @@ AZ="${AZ:-az}"
 SSH="${SSH:-ssh}"
 SLEEP="${SLEEP:-sleep}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/target.sh
+source "$here/lib/target.sh"
 SERVERS_FILE="${SERVERS_FILE:-$here/servers.txt}"
 SSH_TRIES="${SSH_TRIES:-40}"
 
@@ -37,7 +39,7 @@ for arg in "$@"; do
   case "$arg" in
     --check) run_check=1 ;;
     --list) list_only=1 ;;
-    -h|--help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) print_help "$0"; exit 0 ;;
     -*) say "unknown argument '$arg' (see --help)" >&2; exit 2 ;;
     "") ;;
     *)

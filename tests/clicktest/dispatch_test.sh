@@ -69,20 +69,10 @@ assert_contains "$out" "Malformed" "it says the address is malformed"
 out="$(CLICKTEST_TARGET=ssh://user@host "$clicktest" check --unknown-flag 2>&1)"; status=$?
 assert_status "5" "$status" "an unknown flag exits 5"
 
-# `run --target local` (ticket #45) is not re-dispatched here: unlike every
-# other case in this file, it does real work (dotnet restore/build/test)
-# rather than failing fast on a bad call, so it is not something a fast
-# black-box smoke test should invoke for real. Its call-level validation
-# (malformed address, bad --timeout) is identical to ssh:// mode's and
-# already covered below; its own branching (build fail/test fail/timeout/
-# pass, and that it skips the dirty-tree/unpushed-commit checks) is unit-
-# tested with dotnet faked out in tests/clicktest/run_local_cmd_test.sh, and
-# the real build-and-test is demonstrated live on the hosted runner and
-# against the Target; see the ticket's report.
-
-# ssh:// mode's own flag validation (dirty-tree/unpushed-commit/Target
-# behaviour is covered by tests/clicktest/run_test.sh's pure helpers, and
-# demonstrated live against a real Target; it is not re-tested here).
+# `run --target local` is not called here: it does real work (dotnet
+# build and test). Its call-level checks are the same as ssh:// mode's,
+# below; the client's routing is in client_test.sh, the engine's steps in
+# win_run_test.ps1.
 out="$("$clicktest" run --target not-a-valid-address 2>&1)"; status=$?
 assert_status "5" "$status" "run with a malformed address exits 5"
 assert_contains "$out" "Malformed" "it says the address is malformed"
@@ -116,12 +106,10 @@ assert_status "5" "$status" "run with a non-numeric --wait exits 5"
 out="$("$clicktest" run --wait 2>&1)"; status=$?
 assert_status "5" "$status" "run with --wait but no value exits 5"
 
-# restore's own decision logic (move to console/re-check/reboot-if-still-
-# failing) is covered by tests/clicktest/restore_test.sh with run_probe,
-# move_session_to_console and reboot_target faked out; here only the
-# dispatch-level call shapes are checked (ticket #44).
+# restore's check-reboot-wait is in client_test.sh and win_restore_test.ps1;
+# here only the call shapes are checked.
 out="$("$clicktest" restore --target local 2>&1)"; status=$?
-assert_status "5" "$status" "restore --target local exits 5 (a local session has no Remote Desktop session to restore)"
+assert_status "5" "$status" "restore --target local exits 5 (a reboot of the machine you are on)"
 assert_contains "$out" "local" "it names 'local'"
 
 out="$("$clicktest" restore --target not-a-valid-address 2>&1)"; status=$?

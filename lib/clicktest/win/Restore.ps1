@@ -1,7 +1,8 @@
 # The Target's side of `clicktest restore`: decides whether the Target needs
 # a reboot. The client issues the reboot and waits for the Target to come
-# back ready: tscon over SSH never reconnects a disconnected session, and a
-# reboot with auto-logon does (docs/adr/0003-run-over-ssh.md).
+# back ready: moving a disconnected session to the console from an SSH
+# shell never reconnects it, and a reboot with auto-logon does
+# (docs/adr/0015-one-powershell-engine.md).
 # Needs Readiness.ps1, Lock.ps1 and Run.ps1 dot-sourced.
 
 # Exit code that tells the client a reboot is needed. Never a user's exit code.

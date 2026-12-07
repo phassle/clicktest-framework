@@ -89,7 +89,7 @@ setup() {
   echo "ssh-ed25519 $SECRET_KEY $SECRET_ACCOUNT@laptop" >"$home/.ssh/id_ed25519.pub"
   printf '#!/usr/bin/env bash\n' >"$root/clicktest"
   chmod +x "$root/clicktest"
-  touch "$root/lib/clicktest/common.sh" "$root/App.sln" "$root/tests/App.ClickTests/App.ClickTests.csproj"
+  touch "$root/lib/clicktest/client.sh" "$root/App.sln" "$root/tests/App.ClickTests/App.ClickTests.csproj"
   cat >"$root/clicktest.config" <<'EOF'
 # a comment
 CLICKTEST_SOLUTION=App.sln
@@ -177,7 +177,7 @@ run_doctor
 assert_eq "0" "$status" "the doctor still exits 0 with nothing installed"
 assert_contains "$out" "MISS git" "reports git missing"
 assert_contains "$out" "brew install git" "the git fix is the brew command on a Mac"
-assert_contains "$out" "brew install --cask dotnet-sdk" "the dotnet fix is the brew command on a Mac"
+assert_contains "$out" "brew install --cask dotnet-sdk@8" "the dotnet fix is the brew command on a Mac"
 assert_contains "$out" "brew install gh" "the gh fix is the brew command on a Mac"
 assert_contains "$out" "brew install azure-cli" "the az fix is the brew command on a Mac"
 assert_contains "$out" "brew install --cask tailscale" "the tailscale fix is the brew command on a Mac"
@@ -243,8 +243,8 @@ run_doctor
 assert_contains "$out" "CLICKTEST_TARGET local" "reports a local Target"
 
 # The doctor's address rule is the Run command's: compare with validate_address.
-# shellcheck source=../../lib/clicktest/common.sh
-source "$repo_root/lib/clicktest/common.sh"
+# shellcheck source=../../lib/clicktest/client.sh
+source "$repo_root/lib/clicktest/client.sh"
 for address in "local" "ssh://agent@vm-appqapoc-01" "ssh://a.b@host.example:2222" \
   "ssh://host" "ssh://user@" "ssh://user@host:" "Local" "SSH://u@h" "ssh://u@h:x" "foo"; do
   setup Darwin

@@ -93,7 +93,7 @@ install_hint() {
     windows:tailscale) echo "winget install --id Tailscale.Tailscale --exact" ;;
     windows:ssh) echo "use Git Bash's ssh: winget install --id Git.Git --exact" ;;
     macos:git) echo "brew install git" ;;
-    macos:dotnet) echo "brew install --cask dotnet-sdk" ;;
+    macos:dotnet) echo "brew install --cask dotnet-sdk@8" ;;
     macos:gh) echo "brew install gh" ;;
     macos:az) echo "brew install azure-cli" ;;
     macos:tailscale) echo "brew install --cask tailscale" ;;
@@ -213,7 +213,7 @@ fi
 
 # --- CLICKTEST_TARGET ---
 
-# The same rule as validate_address in lib/clicktest/common.sh (a test keeps
+# The same rule as validate_address in lib/clicktest/client.sh (a test keeps
 # them in step). Copied, not sourced, so the doctor also runs in a repo that
 # has no Run command yet.
 target="${CLICKTEST_TARGET:-}"
