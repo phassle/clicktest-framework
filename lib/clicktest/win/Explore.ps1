@@ -17,11 +17,90 @@ function Test-ExploreAction {
     @('click', 'type', 'read') -contains $Action
 }
 
-function Get-ExploreAppArguments {
-    param([string] $DatabasePath, [string] $Today = '')
-    $text = "--database `"$DatabasePath`""
-    if ($Today) { $text += " --today $Today" }
-    $text
+# CLICKTEST_APP_ARGS as a list: whitespace separates arguments; double
+# quotes group a value with spaces, and "" is an empty argument. There is
+# no escape: a value cannot hold a double quote.
+function Split-AppArgumentText {
+    param([string] $Text)
+    $list = New-Object System.Collections.Generic.List[string]
+    $current = New-Object System.Text.StringBuilder
+    $inArgument = $false
+    $quoted = $false
+    foreach ($char in "$Text".ToCharArray()) {
+        if ($char -eq '"') {
+            $quoted = -not $quoted
+            $inArgument = $true
+        } elseif (-not $quoted -and [char]::IsWhiteSpace($char)) {
+            if ($inArgument) { $list.Add($current.ToString()); [void]$current.Clear() }
+            $inArgument = $false
+        } else {
+            [void]$current.Append($char)
+            $inArgument = $true
+        }
+    }
+    if ($quoted) { throw "an unclosed double quote in '$Text'." }
+    if ($inArgument) { $list.Add($current.ToString()) }
+    , $list.ToArray()
+}
+
+# The arguments given after --: b64:<base64 of each argument followed by a
+# NUL>, so an empty argument and quotes survive Windows PowerShell 5.1.
+function ConvertFrom-AppArgumentList {
+    param([string] $Encoded)
+    $text = ConvertFrom-ExploreText $Encoded
+    if (-not $text) { return , [string[]]@() }
+    $parts = $text.Split([char]0)
+    if ($parts.Length -lt 2) { return , [string[]]@($text) }
+    , [string[]]($parts[0..($parts.Length - 2)])
+}
+
+# The given arguments when there are any (b64: alone is an empty list),
+# else CLICKTEST_APP_ARGS.
+function Get-ExploreAppArgumentList {
+    param([string] $Given, [hashtable] $Config)
+    if ($Given) { return , (ConvertFrom-AppArgumentList $Given) }
+    try { $list = Split-AppArgumentText $Config['CLICKTEST_APP_ARGS'] } catch { throw "CLICKTEST_APP_ARGS has $($_.Exception.Message)" }
+    , $list
+}
+
+# An argument copy:<path> becomes the path of a copy of that file, which is
+# relative to SourceDir, made in CopyDir: the app can write to it without
+# changing the file. Every file is checked before anything is copied.
+# Returns Arguments and Copies, the paths of the copies.
+function Resolve-CopyArguments {
+    param([string[]] $Arguments = @(), [string] $SourceDir, [string] $CopyDir)
+    foreach ($argument in $Arguments) {
+        if ($argument -cnotlike 'copy:*') { continue }
+        $relative = $argument.Substring(5)
+        if (-not $relative -or -not (Test-Path -LiteralPath (Join-Path $SourceDir $relative) -PathType Leaf)) {
+            throw "${argument}: '$relative' was not found in $SourceDir."
+        }
+    }
+    $resolved = New-Object System.Collections.Generic.List[string]
+    $copies = New-Object System.Collections.Generic.List[string]
+    foreach ($argument in $Arguments) {
+        if ($argument -cnotlike 'copy:*') { $resolved.Add($argument); continue }
+        $relative = $argument.Substring(5) -replace '[\\/]+', [IO.Path]::DirectorySeparatorChar
+        $copy = Join-Path $CopyDir $relative
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $copy) | Out-Null
+        Copy-Item -LiteralPath (Join-Path $SourceDir $relative) -Destination $copy -Force
+        $resolved.Add($copy)
+        if (-not $copies.Contains($copy)) { $copies.Add($copy) }
+    }
+    [PSCustomObject]@{ Arguments = $resolved.ToArray(); Copies = $copies.ToArray() }
+}
+
+# One command line from a list, quoted so the app's runtime splits it back
+# into the same list: quotes around a value with whitespace or a quote, or
+# an empty one; \" for a quote; backslashes before a quote doubled.
+function Join-CommandLine {
+    param([string[]] $Arguments = @())
+    $parts = foreach ($argument in $Arguments) {
+        if ($argument -and $argument -notmatch '[\s"]') { $argument; continue }
+        $escaped = ($argument -replace '(\\*)"', '$1$1\"') -replace '(\\+)$', '$1$1'
+        "`"$escaped`""
+    }
+    @($parts) -join ' '
 }
 
 # Text travels as b64:<base64 of UTF-8>: Windows PowerShell 5.1 drops an
@@ -64,8 +143,11 @@ function Get-AppWindow {
 
 # Starts the app, writes its pid, and waits up to 30s for its window.
 function Start-ExploreApp {
-    param([string] $ExePath, [string] $AppArguments, [string] $WorkingDirectory, [string] $PidFile)
-    $process = Start-Process -FilePath $ExePath -ArgumentList $AppArguments -WorkingDirectory $WorkingDirectory -PassThru
+    param([string] $ExePath, [string] $CommandLine, [string] $WorkingDirectory, [string] $PidFile)
+    # Start-Process refuses an empty -ArgumentList.
+    $start = @{ FilePath = $ExePath; WorkingDirectory = $WorkingDirectory; PassThru = $true }
+    if ($CommandLine) { $start['ArgumentList'] = $CommandLine }
+    $process = Start-Process @start
     Set-Content -LiteralPath $PidFile -Value $process.Id -NoNewline
     $deadline = (Get-Date).AddSeconds(30)
     while ((Get-Date) -lt $deadline) {
@@ -158,22 +240,25 @@ function Invoke-ElementAction {
 
 # --- The command, beside the Desktop session
 
-# ExploreDir is the session's folder: app.pid, explore.db and the outputs.
-# SourceDir (start only) is what is built and run: the checkout locally, the
-# sent working tree (the same folder as ExploreDir) on an ssh:// Target.
+# ExploreDir is the session's folder: app.pid, the copies, the outputs.
+# SourceDir (start only) is what is built and run, and the app's working
+# directory: the checkout locally, the sent working tree (the same folder as
+# ExploreDir) on an ssh:// Target. AppArguments (start only) are the
+# arguments given after --, see ConvertFrom-AppArgumentList; without them
+# the app gets CLICKTEST_APP_ARGS.
 # Returns the exit code: 0, 1 an action failed, 2 build failed, 3 the app
 # did not start, 5 a wrong call.
 function Invoke-ClicktestExplore {
     param(
         [string] $Action, [string] $ExploreDir, [string] $SourceDir = '', [string] $Target = 'local',
-        [string] $Database = '', [string] $Today = '',
+        [string] $AppArguments = '',
         [string] $AutomationId = '', [string] $ElementAction = '', [string] $Text = ''
     )
     if (-not $ExploreDir) { Write-Problem 'explore needs -ExploreDir.'; return 5 }
     $pidFile = Join-Path $ExploreDir 'app.pid'
     $taskPrefix = "clicktest-$(Split-Path -Leaf $ExploreDir)"
     switch ($Action) {
-        'start' { return (Start-ExploreSession -ExploreDir $ExploreDir -SourceDir $SourceDir -Target $Target -Database $Database -Today $Today) }
+        'start' { return (Start-ExploreSession -ExploreDir $ExploreDir -SourceDir $SourceDir -Target $Target -AppArguments $AppArguments) }
         'stop' {
             $appPid = Read-StepPid -PidFile $pidFile
             if ($appPid) { Stop-ProcessTree -Id $appPid }
@@ -198,17 +283,20 @@ function Invoke-ClicktestExplore {
 }
 
 function Start-ExploreSession {
-    param([string] $ExploreDir, [string] $SourceDir, [string] $Target, [string] $Database, [string] $Today)
+    param([string] $ExploreDir, [string] $SourceDir, [string] $Target, [string] $AppArguments)
     $config = Get-ClicktestConfig -SourceDir $SourceDir
     if (-not $config['CLICKTEST_SOLUTION'] -or -not $config['CLICKTEST_APP_EXE']) {
         Write-Problem 'clicktest.config must name CLICKTEST_SOLUTION and CLICKTEST_APP_EXE (or set them in the environment).'
         return 5
     }
-    $databasePath = Join-Path $SourceDir $Database
-    if (-not $Database -or -not (Test-Path -LiteralPath $databasePath -PathType Leaf)) {
-        Write-Problem "The database '$Database' was not found in $SourceDir."
+    try {
+        $arguments = Get-ExploreAppArgumentList -Given $AppArguments -Config $config
+        $resolved = Resolve-CopyArguments -Arguments $arguments -SourceDir $SourceDir -CopyDir (Join-Path $ExploreDir 'explore-copies')
+    } catch {
+        Write-Problem "The app's arguments: $($_.Exception.Message)"
         return 5
     }
+    foreach ($copy in $resolved.Copies) { [Console]::Out.WriteLine("Copy: $copy") }
     New-Item -ItemType Directory -Force -Path $ExploreDir | Out-Null
     $buildLog = Join-Path $ExploreDir 'build-output.log'
     $solution = $config['CLICKTEST_SOLUTION']
@@ -222,12 +310,10 @@ function Start-ExploreSession {
         Write-Problem (@("Build failed. See $buildLog. Its end:") + @(Get-Content -LiteralPath $buildLog -Tail 20 -ErrorAction SilentlyContinue))
         return 2
     }
-    $copy = Join-Path $ExploreDir 'explore.db'
-    Copy-Item -LiteralPath $databasePath -Destination $copy -Force
     $launch = Invoke-InDesktopSession -WorkDir $ExploreDir -Name 'launch' -TaskName "clicktest-$(Split-Path -Leaf $ExploreDir)-launch" `
         -Script $script:ExploreScript -Function 'Start-ExploreApp' -Arguments @{
-        ExePath = (Join-Path $SourceDir $config['CLICKTEST_APP_EXE']); WorkingDirectory = $ExploreDir
-        AppArguments = (Get-ExploreAppArguments -DatabasePath $copy -Today $Today); PidFile = (Join-Path $ExploreDir 'app.pid')
+        ExePath = (Join-Path $SourceDir $config['CLICKTEST_APP_EXE']); WorkingDirectory = $SourceDir
+        CommandLine = (Join-CommandLine $resolved.Arguments); PidFile = (Join-Path $ExploreDir 'app.pid')
     }
     if (-not $launch.Ok) {
         Write-Problem "The app did not start: $($launch.Output)"
@@ -235,7 +321,7 @@ function Start-ExploreSession {
         if ($appPid) { Stop-ProcessTree -Id $appPid }
         return 3
     }
-    [Console]::Out.WriteLine("Started: process $($launch.Output) on '$Target', working directory $ExploreDir.")
+    [Console]::Out.WriteLine("Started: process $($launch.Output) on '$Target', working directory $SourceDir.")
     0
 }
 

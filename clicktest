@@ -13,7 +13,8 @@ usage() {
 Usage: clicktest check   [--target <local|ssh://user@host[:port]>]
        clicktest run     [--target ...] [--timeout <seconds>] [--wait <minutes>]
        clicktest restore [--target ssh://...] [--wait <minutes>] [--force]
-       clicktest explore <start|stop|screenshot|tree|act> ...
+       clicktest explore start [--target ...] [-- <app arguments...>]
+       clicktest explore <stop|screenshot|tree|act> ...
 
   check     The Readiness check: read-only, reports whether the Target can
             run Click tests.
@@ -25,8 +26,10 @@ Usage: clicktest check   [--target <local|ssh://user@host[:port]>]
             the Target and waits until it passes. Refuses while a live lock
             is held, naming the holder: see --force.
   explore   Starts the app with a start state, takes screenshots, dumps its
-            UI Automation tree and acts on one element. 'clicktest explore'
-            alone lists the actions.
+            UI Automation tree and acts on one element. start gives the app
+            the arguments after --, else CLICKTEST_APP_ARGS from
+            clicktest.config. 'clicktest explore' alone lists the actions.
+            For example: clicktest explore start -- --data copy:data/app.db
 
 The Target comes from --target, falling back to the CLICKTEST_TARGET
 environment variable. There is no default. What is built and tested is

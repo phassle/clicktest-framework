@@ -68,6 +68,7 @@ case "$*" in
     if [[ -n "${FAKE_INTERRUPT:-}" ]]; then kill -INT "$PPID"; exit 130; fi
     echo "Evidence: evidence/from-engine"; exit "${FAKE_ENGINE_EXIT:-0}" ;;
   *"Clicktest.ps1' explore"*"-Action start"*)
+    echo "Copy: C:/clicktest/explore/x/explore-copies/fixtures/app.db"
     echo "Started: process 4242 on 'ssh://agent@host', working directory somewhere."; exit "${FAKE_ENGINE_EXIT:-0}" ;;
   *"Clicktest.ps1' explore"*"-Action act"*) echo "OK"; exit "${FAKE_ENGINE_EXIT:-0}" ;;
   *"Clicktest.ps1' explore"*) exit "${FAKE_ENGINE_EXIT:-0}" ;;
@@ -89,7 +90,7 @@ chmod +x "$tmp/bin/"* "$tmp/pwsh-only/pwsh"
 export FAKE_LOG="$tmp/calls.log"
 original_path="$PATH"
 export PATH="$tmp/bin:$PATH"
-unset CLICKTEST_TARGET CLICKTEST_SOLUTION CLICKTEST_PROJECT CLICKTEST_FILTER CLICKTEST_CONFIG
+unset CLICKTEST_TARGET CLICKTEST_SOLUTION CLICKTEST_PROJECT CLICKTEST_FILTER CLICKTEST_CONFIG CLICKTEST_APP_ARGS
 
 run_clicktest() {
   : > "$FAKE_LOG"
@@ -252,15 +253,22 @@ run_clicktest explore stop
 check "stop with nothing started is a wrong call" [ "$status" -eq 5 ]
 check "it says to start first" contains "$out" "No app is running"
 
-run_clicktest explore start --target ssh://agent@host
-check "start needs --database" [ "$status" -eq 5 ]
-check "before the Target is touched" [ -z "$calls" ]
+for option in --database --today; do
+  run_clicktest explore start --target ssh://agent@host "$option" x
+  check "start refuses an app's option, $option, before --" [ "$status" -eq 5 ]
+  check "it points at -- and CLICKTEST_APP_ARGS" contains "$out" "The app's own arguments go after --, or in CLICKTEST_APP_ARGS in clicktest.config."
+  check "before the Target is touched" [ -z "$calls" ]
+done
 
-run_clicktest explore start --target ssh://agent@host --database fixtures/app.db --today 15/01/2026
-check "a malformed --today is refused" [ "$status" -eq 5 ]
+# decode_app_args B64: the arguments the engine gets, one <arg> each.
+decode_app_args() {
+  local item
+  while IFS= read -r -d '' item; do printf '<%s>' "$item"; done < <(printf '%s' "${1#b64:}" | base64 --decode)
+}
+app_args_sent() { sed -n "s/.*-AppArguments '\(b64:[A-Za-z0-9+\/=]*\)'.*/\1/p" <<< "$calls" | head -1; }
 
 echo "not committed" > "$repo/uncommitted.txt"
-FAKE_ARCHIVE="$tmp/sent.tar" run_clicktest explore start --target ssh://agent@host --database fixtures/app.db --today 2026-01-15
+FAKE_ARCHIVE="$tmp/sent.tar" run_clicktest explore start --target ssh://agent@host
 explore_dir="$(sed -n 's/^REMOTE_DIR=//p' "$state" 2>/dev/null)"
 check "start returns 0" [ "$status" -eq 0 ]
 check "it prints the engine's Started line" contains "$out" "Started: process 4242"
@@ -269,9 +277,10 @@ check "the working tree is sent there" contains "$calls" "tar -xf - -C '$explore
 check "uncommitted changes are sent too" bash -c 'tar -tf "$1" | grep -q uncommitted.txt' _ "$tmp/sent.tar"
 check "the engine runs from the sent tree" \
   contains "$calls" "-File '$explore_dir/lib/clicktest/win/Clicktest.ps1' explore -ExploreDir '$explore_dir' -Action start -SourceDir '$explore_dir'"
-check "the database and --today travel" contains "$calls" "-Database 'fixtures/app.db' -Today 2026-01-15"
+check "without --, no arguments are sent: the engine uses CLICKTEST_APP_ARGS" bash -c '[[ "$1" != *-AppArguments* ]]' _ "$calls"
 check "the state records the pid" grep -q "^PID=4242$" "$state"
 check "and the Target" grep -q "^TARGET=ssh://agent@host$" "$state"
+check "and the copies the engine made" grep -q "^COPY=C:/clicktest/explore/x/explore-copies/fixtures/app.db$" "$state"
 rm "$repo/uncommitted.txt"
 
 run_clicktest explore act --id SearchBox --action type --text ''
@@ -308,10 +317,34 @@ check "the session folder is removed" contains "$calls" "Remove-Item -Recurse -F
 check "the state is removed" [ ! -f "$state" ]
 check "it says what it stopped" contains "$out" "Stopped: process 4242 on 'ssh://agent@host'."
 
-FAKE_ENGINE_EXIT=2 run_clicktest explore start --target ssh://agent@host --database fixtures/app.db
+FAKE_ENGINE_EXIT=2 run_clicktest explore start --target ssh://agent@host
 check "a failed build is 2" [ "$status" -eq 2 ]
 check "nothing is recorded" [ ! -f "$state" ]
 check "and the sent tree is removed" contains "$(tail -1 <<< "$calls")" "Remove-Item -Recurse -Force 'C:/clicktest/explore/explore-"
+
+# --- The app's arguments after --
+run_clicktest explore start --target ssh://agent@host -- --title 'two words' '' -x "it's \"q\"" --target
+check "arguments after -- start the app" [ "$status" -eq 0 ]
+check "they reach the engine intact: spaces, an empty one, a leading dash, quotes, a clicktest option" \
+  [ "$(decode_app_args "$(app_args_sent)")" == "<--title><two words><><-x><it's \"q\"><--target>" ]
+check "as one base64 value" contains "$calls" "-AppArguments 'b64:"
+run_clicktest explore stop
+
+run_clicktest explore start --target ssh://agent@host --
+check "-- alone starts the app with no arguments: an empty list, not CLICKTEST_APP_ARGS" contains "$calls" "-AppArguments 'b64:'"
+run_clicktest explore stop
+
+CLICKTEST_APP_ARGS='--data copy:a.db --title "x y"' run_clicktest explore start --target ssh://agent@host
+check "CLICKTEST_APP_ARGS from the environment travels to the Target, where it wins over the file" \
+  contains "$calls" "\$env:CLICKTEST_APP_ARGS='--data copy:a.db --title \"x y\"'; powershell"
+run_clicktest explore stop
+
+printf 'CLICKTEST_APP_ARGS=--from file=1\n' > "$tmp/args.config"
+CLICKTEST_CONFIG="$tmp/args.config" run_clicktest explore start --target ssh://agent@host
+check "CLICKTEST_APP_ARGS from a CLICKTEST_CONFIG file travels, spaces and = kept" contains "$calls" "\$env:CLICKTEST_APP_ARGS='--from file=1'; "
+CLICKTEST_CONFIG="$tmp/args.config" CLICKTEST_APP_ARGS=--env run_clicktest explore start --target ssh://agent@host
+check "the environment wins over that file" contains "$calls" "\$env:CLICKTEST_APP_ARGS='--env'; "
+run_clicktest explore stop
 
 # --- clicktest.config named by CLICKTEST_CONFIG
 printf 'CLICKTEST_FILTER=Category=Smoke\r\n' > "$tmp/other.config"
@@ -321,10 +354,10 @@ CLICKTEST_CONFIG="$tmp/other.config" CLICKTEST_FILTER=FromEnv run_clicktest chec
 check "the environment wins over that file" contains "$calls" "\$env:CLICKTEST_FILTER='FromEnv';"
 
 # --- local explore
-run_clicktest explore start --target local --database fixtures/app.db --today 2026-01-15
+run_clicktest explore start --target local -- ''
 check "local explore start runs this checkout's engine on the checkout" \
   contains "$calls" "Clicktest.ps1 explore -ExploreDir $repo/.clicktest-explore/explore-"
-check "with the values unquoted" contains "$calls" "-Action start -SourceDir $repo -Target local -Database fixtures/app.db -Today 2026-01-15"
+check "with the values unquoted" contains "$calls" "-Action start -SourceDir $repo -Target local -AppArguments b64:AA=="
 check "an engine that reports no process is 3" [ "$status" -eq 3 ]
 check "and leaves no session folder" bash -c '[ -z "$(ls -A "$1/.clicktest-explore" 2>/dev/null)" ]' _ "$repo"
 

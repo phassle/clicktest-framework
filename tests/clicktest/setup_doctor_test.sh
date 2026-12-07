@@ -278,6 +278,13 @@ mkdir -p "$root/src/App/bin/Release/net8.0-windows"
 touch "$root/src/App/bin/Release/net8.0-windows/App.exe"
 run_doctor
 assert_contains "$out" "INFO CLICKTEST_APP_EXE built" "reports a built exe"
+assert_contains "$out" "INFO CLICKTEST_APP_ARGS is not set" "a config without CLICKTEST_APP_ARGS is INFO only"
+assert_not_contains "$out" "MISS CLICKTEST_APP_ARGS" "CLICKTEST_APP_ARGS is not required"
+
+setup Darwin
+echo 'CLICKTEST_APP_ARGS=--data copy:fixtures/app.db --title "x y"' >>"$root/clicktest.config"
+run_doctor
+assert_contains "$out" 'INFO CLICKTEST_APP_ARGS --data copy:fixtures/app.db --title "x y"' "reports the explore start arguments as INFO"
 
 setup Darwin
 rm -f "$root/clicktest.config"

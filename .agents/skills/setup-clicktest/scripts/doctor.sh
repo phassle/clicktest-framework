@@ -268,7 +268,7 @@ if [[ ! -f "$config" ]]; then
 fi
 
 # config_value NAME: prints NAME's value, the environment winning over the
-# file, as load_clicktest_config does.
+# file, as the engine reads clicktest.config.
 config_value() {
   local name="$1" value="${!1:-}" file_line
   if [[ -n "$value" ]]; then
@@ -315,6 +315,16 @@ for name in CLICKTEST_SOLUTION CLICKTEST_PROJECT CLICKTEST_FILTER CLICKTEST_APP_
       fi ;;
   esac
 done
+
+# Optional: what explore start passes the app when nothing follows --.
+value="$(config_value CLICKTEST_APP_ARGS)"
+source_note=""
+[[ -n "${CLICKTEST_APP_ARGS:-}" ]] && source_note=" (from the environment)"
+if [[ -z "$value" ]]; then
+  line INFO "CLICKTEST_APP_ARGS is not set: explore start gives the app only the arguments after --"
+else
+  line INFO "CLICKTEST_APP_ARGS $value$source_note"
+fi
 
 # --- Summary ---
 
