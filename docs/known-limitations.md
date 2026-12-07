@@ -41,7 +41,7 @@ What still holds today. Each item says what is missing or unproven, and where to
 
 ## The example app and the tools
 
-- **The example app's fixture database is a hand-built mock**, not a copy of a real system's seed. See `fixtures/front-desk/NOTE.md`, [ADR 0005](adr/0005-front-desk-data-source-and-ui-framework.md) and [#62](https://github.com/phassle/App-QA-POC/issues/62).
+- **The example app's fixture database is a hand-built mock**, and it stays one: it covers what the Click tests need. See `fixtures/front-desk/NOTE.md` and [ADR 0005](adr/0005-front-desk-data-source-and-ui-framework.md).
 - **The route for your own app has been shown on one small app only:** a WinForms app in an empty repo, installed with `tools/install.sh` ([tutorial Part 7](tutorial.md#part-7-your-own-app-in-your-own-repo)), green in the Inner loop from a Mac against the Azure Target and in the Outer loop on the hosted runner. Its update route was shown too, with the app on .NET 8 beside `PrComment` on .NET 10 in the Outer loop ([ADR 0016](adr/0016-dotnet-10-and-sdks-from-the-projects.md)). Not shown: that route with `--target local` on a developer's own Windows desktop, and an app with more than one window.
 - **`tools/install.sh` has been run on macOS only.** Under Git Bash on Windows it is untested; there `ln -s` may copy the skill folder instead of linking it, and the copy is not updated by a later install.
 - **An update does not remove a framework file that is no longer part of the framework.** It replaces and adds files; one dropped from the manifest stays in the other repo until removed by hand.
