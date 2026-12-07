@@ -130,7 +130,7 @@ dotnet test tests/FrontDesk.Core.Tests/FrontDesk.Core.Tests.csproj
 ### 1.3 Check that your desktop is ready
 
 **Who:** agent.
-**Why:** the **Readiness check** says, before anything is built, whether this machine can run Click tests: a Desktop session that is not locked, a screen of at least 1024x768, .NET and git. It is read-only.
+**Why:** the **Readiness check** says, before anything is built, whether this machine can run Click tests: a Desktop session that is not locked, a screen of at least 1024x768, .NET and git, and no Windows setup screen on top of the desktop. It is read-only.
 
 **Do (Git Bash):**
 
@@ -886,7 +886,7 @@ CLICKTEST_FILTER='FullyQualifiedName~Other.ClickTests' \
 | Symptom | Cause | Fix |
 |---|---|---|
 | VM "running", SSH does not answer | Tailscale on the VM logged out (key expired) | 4.1 "If not", then 3.6 |
-| Green tests, every screenshot shows a Windows setup screen | the first-logon privacy screen covers the app | `bootstrap.ps1` sets `DisablePrivacyExperience=1`; on an older VM set `HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE\DisablePrivacyExperience=1` and stop `WWAHost.exe` |
+| `check` says a Windows setup screen covers the desktop; or, before that check existed, green tests whose screenshots all show it | the first-logon privacy screen covers the app | `bootstrap.ps1` sets `DisablePrivacyExperience=1`; on an older VM set `HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE\DisablePrivacyExperience=1` and stop `WWAHost.exe` |
 | A script over SSH stops after its first line, or its quotes break | the Target's SSH shell is Windows PowerShell 5.1 | `infra/azure/run-on-target.sh` (sends it as `-EncodedCommand`) |
 | `ssh-keygen -N ''` on the Target prints its usage | PowerShell 5.1 drops empty arguments | `Start-Process -ArgumentList '<one string>'` |
 | `ssh` hangs, on Windows | Windows' own `ssh.exe` | Git Bash's `ssh` |

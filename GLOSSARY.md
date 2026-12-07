@@ -60,5 +60,5 @@ The single command that builds the app on a **Target**, runs the **Click tests**
 _Avoid_: Runner, runner command
 
 **Readiness check**:
-A read-only check that reports whether a **Target** can run **Click tests**.
+A read-only check that reports whether a **Target** can run **Click tests**: its **Desktop session** is active, the screen is at least 1024x768, .NET and git are installed, and no Windows setup screen covers the desktop.
 _Avoid_: Health check

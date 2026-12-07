@@ -3,8 +3,18 @@
 $script:MinimumWidth = 1024
 $script:MinimumHeight = 768
 
+# Windows setup screens that cover the desktop, told apart by process facts.
+# Click tests still pass under them (UI Automation reaches the window
+# underneath), but every screenshot shows the screen instead of the app.
+# WWAHost.exe -ServerName:App.wwa hosts "Choose privacy settings for your
+# device" and the other first-logon setup screens.
+$script:SetupScreenProcesses = @(
+    @{ Name = 'WWAHost.exe'; Argument = '-ServerName:App\.wwa(\s|"|$)'; Label = 'WWAHost.exe -ServerName:App.wwa' }
+)
+
 # Ready when a Desktop session is active (console or Remote Desktop), the
-# resolution is at least 1024x768, and .NET and git are installed.
+# resolution is at least 1024x768, .NET and git are installed, and no setup
+# screen covers the desktop.
 function Get-ReadinessVerdict {
     param([Parameter(Mandatory = $true)] $Facts)
     $reasons = @()
@@ -18,6 +28,9 @@ function Get-ReadinessVerdict {
     }
     if (-not $Facts.DotNetVersion) { $reasons += '.NET is not installed.' }
     if (-not $Facts.GitVersion) { $reasons += 'git is not installed.' }
+    foreach ($screen in @($Facts.SetupScreens | Where-Object { $_ })) {
+        $reasons += "A Windows setup screen covers the desktop: $screen. Click tests pass under it, but every screenshot shows it. Click through it once on the desktop. To keep the privacy screen from coming back, set the policy DisablePrivacyExperience (infra/azure/bootstrap.ps1 sets it)."
+    }
     [PSCustomObject]@{
         Ready        = ($reasons.Count -eq 0)
         Disconnected = ($Facts.SessionState -eq 'Disconnected')
@@ -33,6 +46,22 @@ function Get-SessionStateFromQuser {
         if ($row -match '\bActive\b') { return 'Active' }
     }
     'Disconnected'
+}
+
+# Processes are Win32_Process facts: Name, SessionId and CommandLine. Only a
+# Desktop session (any session but 0) can show a screen, whichever session
+# this check itself runs in. A command line that cannot be read is not
+# counted.
+function Find-SetupScreens {
+    param([object[]] $Processes = @())
+    foreach ($process in @($Processes | Where-Object { $_ })) {
+        if ([int]$process.SessionId -eq 0 -or -not $process.CommandLine) { continue }
+        foreach ($known in $script:SetupScreenProcesses) {
+            if ($process.Name -eq $known.Name -and $process.CommandLine -match $known.Argument) {
+                "$($known.Label) in session $($process.SessionId)"
+            }
+        }
+    }
 }
 
 function Get-VersionLine {
@@ -63,12 +92,15 @@ function Get-ReadinessFacts {
     $sessionState = Get-SessionState -Route $route -QuserLines $quserLines
     # CIM needs no desktop handle, unlike System.Windows.Forms.
     $video = Get-CimInstance -ClassName Win32_VideoController | Select-Object -First 1
+    $filter = ($script:SetupScreenProcesses | ForEach-Object { "Name = '$($_.Name)'" }) -join ' OR '
+    $processes = @(Get-CimInstance -ClassName Win32_Process -Filter $filter)
     [PSCustomObject]@{
         SessionState  = $sessionState
         Width         = [int]$video.CurrentHorizontalResolution
         Height        = [int]$video.CurrentVerticalResolution
         DotNetVersion = Get-VersionLine 'dotnet'
         GitVersion    = Get-VersionLine 'git'
+        SetupScreens  = @(Find-SetupScreens -Processes $processes)
     }
 }
 
