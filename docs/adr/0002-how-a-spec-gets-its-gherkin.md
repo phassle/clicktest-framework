@@ -1,5 +1,7 @@
 # How a Spec gets its Gherkin
 
+> **2026-12-07:** the skill now has a route for a web app and one for a Windows desktop app (version 0.2.0, changed in `phassle/skills`), and the installed copy here is updated. The hand substitutions described below are no longer needed, and `docs/proposals/spec-to-scenarios-desktop.md` is removed.
+
 **Context.** The map ([ticket 19](https://github.com/phassle/App-QA-POC/issues/19))
 and the Spec ([issue 40](https://github.com/phassle/App-QA-POC/issues/40),
 "Scenarios and binding") said this repo would write its own

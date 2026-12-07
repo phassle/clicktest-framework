@@ -7,7 +7,6 @@ What still holds today. Each item says what is missing or unproven, and where to
 - **The loops run on different Windows versions.** The Inner loop's Target runs Windows 11; the Outer loop's hosted runner runs Windows Server 2025 (`windows-2025`). UI Automation may differ between them, so a Click test can be green in one loop and red in the other. Accepted as a risk in [ADR 0001](adr/0001-test-tool-and-hosted-runner.md).
 - **The hosted runner's desktop is 1024x768.** An app under test must fit it. See [ADR 0001](adr/0001-test-tool-and-hosted-runner.md) and `docs/research/hosted-runner-desktop.md`.
 - **A job-level or workflow-level `env:` block cannot read the `runner` context** (for example `${{ runner.temp }}`). Only a step's own `env:`, `run:` or `with:` can. GitHub then fails the whole run with "likely failed because of a workflow file issue"; `gh workflow run` shows the real parser error.
-- **The `spec-to-scenarios` skill is still worded for a web project.** Its Environment step asks for a Playwright configuration and a `webServer` command, and its handover request addresses a Playwright planner. For a desktop Spec, put the Readiness check, the app's start arguments and the `click-test` skill in their place by hand. See [ADR 0002](adr/0002-how-a-spec-gets-its-gherkin.md) and the proposed fix, [docs/proposals/spec-to-scenarios-desktop.md](proposals/spec-to-scenarios-desktop.md).
 
 ## The Target
 

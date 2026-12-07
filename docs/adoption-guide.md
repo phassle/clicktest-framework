@@ -64,7 +64,7 @@ flowchart LR
 
 Take one feature from a Spec to a merged pull request: the Spec's Scenarios in a fenced `gherkin` block ([tutorial 7.2](tutorial.md#72-the-first-spec-and-scenario)), tickets that each name the Scenarios they cover, an agent that builds each ticket with TDD and its Click tests, the Inner loop green, then the Outer loop green with the comment. Then break something on purpose and check that both loops turn red with Evidence that shows why: the proof that green means what it says.
 
-The `spec-to-scenarios` skill turns a Spec's acceptance criteria into Scenarios with stable ids ([ADR 0002](adr/0002-how-a-spec-gets-its-gherkin.md)). It is still worded for a web project; see [known limitations](known-limitations.md#the-two-loops).
+The `spec-to-scenarios` skill turns a Spec's acceptance criteria into Scenarios with stable ids ([ADR 0002](adr/0002-how-a-spec-gets-its-gherkin.md)). It has one route for a web app and one for a Windows desktop app.
 
 ## What you must decide
 
