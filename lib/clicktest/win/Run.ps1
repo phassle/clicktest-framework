@@ -114,8 +114,8 @@ function Invoke-ClicktestRun {
         $insideRunDir = [IO.Path]::GetFullPath($SourceDir).StartsWith([IO.Path]::GetFullPath($runDir), [StringComparison]::OrdinalIgnoreCase)
         if (-not $insideRunDir) { Remove-Item -LiteralPath $runDir -Recurse -Force -ErrorAction SilentlyContinue }
     }
+    # The client prints the Evidence line, after the evidence page.
     Set-Content -LiteralPath (Join-Path $evidence.Full 'exit-code') -Value "exit-code: $code"
-    [Console]::Out.WriteLine("Evidence: $($evidence.Relative)")
     $code
 }
 
