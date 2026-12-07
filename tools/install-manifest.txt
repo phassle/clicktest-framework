@@ -1,0 +1,43 @@
+# What tools/install.sh copies into another repo. One entry per line:
+#
+#   framework <source> <destination>  replaced on every install, unless the
+#                                     person edited it since (then kept; --force
+#                                     replaces it). A source ending in / is a
+#                                     folder: every file git knows in it.
+#   template  <source> <destination>  written once with the app's names filled
+#                                     in; the person's file after that, never
+#                                     replaced without --force.
+#   rule      <source> <destination>  written when missing; when the person has
+#                                     one, they are asked to add its text.
+#   link      <path> <link target>    a symbolic link, made when missing.
+#   ignore    <line>                  a .gitignore line, added when missing.
+#
+# Sources are paths in this repo; destinations are paths in the other repo.
+# {{APP}} in a destination is the app name. Nothing of the example app goes
+# over: only the files below.
+
+framework clicktest                                     clicktest
+framework lib/clicktest/                                lib/clicktest/
+framework tests/FrontDesk.ClickTests/Shared/            tests/{{APP}}.ClickTests/Shared/
+framework src/PrComment/                                src/PrComment/
+framework src/PrComment.Core/                           src/PrComment.Core/
+framework .github/workflows/click-test.yml              .github/workflows/click-test.yml
+framework .github/workflows/evidence-branch-cleanup.yml .github/workflows/evidence-branch-cleanup.yml
+framework .agents/skills/click-test/                    .agents/skills/click-test/
+framework .agents/skills/setup-clicktest/               .agents/skills/setup-clicktest/
+
+template  tools/templates/clicktest.config              clicktest.config
+template  tools/templates/ClickTests.csproj             tests/{{APP}}.ClickTests/{{APP}}.ClickTests.csproj
+template  tools/templates/AppClickTestBase.cs           tests/{{APP}}.ClickTests/{{APP}}ClickTestBase.cs
+template  tools/templates/MainWindowPage.cs             tests/{{APP}}.ClickTests/MainWindowPage.cs
+template  tools/templates/AppClickTests.cs              tests/{{APP}}.ClickTests/{{APP}}ClickTests.cs
+
+rule      tools/templates/AGENTS.md                     AGENTS.md
+
+link      .claude/skills/click-test                     ../../.agents/skills/click-test
+link      .claude/skills/setup-clicktest                ../../.agents/skills/setup-clicktest
+
+ignore    evidence/
+ignore    .clicktest-explore/
+ignore    /explore-screenshot.png
+ignore    /explore-tree.txt

@@ -11,8 +11,7 @@ namespace PrComment.Core;
 /// ticket 47, both against a real hosted-runner run and a local
 /// reproduction -- see docs/adr/0008-pr-comment-per-scenario.md and
 /// <see cref="TrxReader"/>). This mirrors the exact shape every Click test
-/// file already follows (ticket 29's own example,
-/// tests/FrontDesk.ClickTests/FrontDeskClickTests.cs): one or more
+/// file already follows (ticket 29's own example): one or more
 /// class-level [Category(...)] attributes, each applying to every
 /// [Test]-attributed method inside that class.
 /// </summary>
