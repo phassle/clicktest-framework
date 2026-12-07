@@ -118,6 +118,8 @@ A disconnected Remote Desktop session cannot be moved back to the console from a
 
 Every run leaves its Evidence in the caller's checkout, under `evidence/<run-id>/` (gitignored). The run id is the UTC start time, the short commit hash (`nogit` without git history) and four random characters, for example `20261207T101500Z-6c57b30-a3f9`.
 
+Only the latest run is kept. At the start of `clicktest run`, in both modes, the caller's side removes the earlier runs' folders from `evidence/`, so nobody reads an older run's screenshots by mistake. It removes only folders whose name is a run id; any other file or folder in `evidence/` stays. A wrong call (exit 5 before the run starts) removes nothing. Two runs from the same checkout at the same time would clear each other's Evidence: run them from separate checkouts.
+
 ```
 evidence/<run-id>/
   build-output.log      the restore and build output
