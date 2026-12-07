@@ -11,13 +11,17 @@
 # "stop" acts on the Target that "start" recorded, whatever --target says.
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# With CLICKTEST_ENGINE=ps the Run command's PowerShell engine does it.
+if [[ "${CLICKTEST_ENGINE:-}" == "ps" ]]; then
+  exec "$here/../../../../clicktest" explore "$@"
+fi
 # shellcheck source=_bootstrap.sh
 source "$here/_bootstrap.sh"
 
 usage() {
   cat <<'EOF' >&2
 Usage: explore-app.sh start --database <path> [--today <YYYY-MM-DD>] [--target <local|ssh://user@host[:port]>]
-       explore-app.sh stop [--target <local|ssh://user@host[:port]>]
+       explore-app.sh stop
 EOF
 }
 

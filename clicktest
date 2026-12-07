@@ -38,6 +38,9 @@ Subcommands:
             only: a local session has no Remote Desktop session to restore.
             Refuses while a live lock is held, naming the holder: see
             --force.
+  explore   With CLICKTEST_ENGINE=ps only: starts the app with a start
+            state, takes screenshots, dumps its UI Automation tree and acts
+            on one element. 'clicktest explore' with no action lists them.
 
 The Target comes from --target, falling back to the CLICKTEST_TARGET
 environment variable. There is no default. What is built and tested is
@@ -64,6 +67,11 @@ main() {
 
   local subcommand="$1"
   shift
+
+  # explore has options of its own per action, so it parses them itself.
+  if [[ "${CLICKTEST_ENGINE:-}" == "ps" && "$subcommand" == "explore" ]]; then
+    engine_ps_explore "$@"
+  fi
 
   local target_flag="" timeout_flag="" wait_flag="" force_flag="false"
   while [[ $# -gt 0 ]]; do

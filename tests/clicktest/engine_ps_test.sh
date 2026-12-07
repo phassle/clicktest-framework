@@ -34,6 +34,8 @@ trap 'rm -rf "$tmp"' EXIT
 # --- A clean, pushed checkout with ./clicktest in it.
 mkdir -p "$tmp/repo" "$tmp/bin" "$tmp/pwsh-only"
 cp -R "$source_root/clicktest" "$source_root/clicktest.config" "$source_root/.gitignore" "$source_root/lib" "$tmp/repo/"
+mkdir -p "$tmp/repo/.agents/skills/click-test"
+cp -R "$source_root/.agents/skills/click-test/scripts" "$tmp/repo/.agents/skills/click-test/"
 repo="$(cd "$tmp/repo" && pwd)"
 git init -q --bare "$tmp/origin.git"
 (
@@ -61,12 +63,16 @@ cat > "$tmp/bin/ssh" <<'EOF'
 echo "ssh $*" >> "$FAKE_LOG"
 [[ -n "${FAKE_SSH_EXIT:-}" ]] && exit "$FAKE_SSH_EXIT"
 case "$*" in
-  *"tar -xf"*) cat > /dev/null ;;
+  *"tar -xf"*) cat > "${FAKE_ARCHIVE:-/dev/null}" ;;
   *"Clicktest.ps1' stop"*) exit 0 ;;
   *"Clicktest.ps1' run"*)
     # FAKE_INTERRUPT: the caller presses Ctrl-C during the run.
     if [[ -n "${FAKE_INTERRUPT:-}" ]]; then kill -INT "$PPID"; exit 130; fi
     echo "Evidence: evidence/from-engine"; exit "${FAKE_ENGINE_EXIT:-0}" ;;
+  *"Clicktest.ps1' explore"*"-Action start"*)
+    echo "Started: process 4242 on 'ssh://agent@host', working directory somewhere."; exit "${FAKE_ENGINE_EXIT:-0}" ;;
+  *"Clicktest.ps1' explore"*"-Action act"*) echo "OK"; exit "${FAKE_ENGINE_EXIT:-0}" ;;
+  *"Clicktest.ps1' explore"*) exit "${FAKE_ENGINE_EXIT:-0}" ;;
   *Clicktest.ps1*) echo "Evidence: evidence/from-engine"; exit "${FAKE_ENGINE_EXIT:-0}" ;;
 esac
 exit 0
@@ -238,6 +244,90 @@ status=$?
 check "a Target that is not ready at the limit is 3" [ "$status" -eq 3 ]
 check "it says so with the last reason" contains "$out" "still not ready after 125s:"
 check "and the reason" contains "$out" "  - The Desktop session is not logged on yet."
+
+# --- explore
+state="$repo/.clicktest-explore/state"
+
+run_clicktest explore stop
+check "without CLICKTEST_ENGINE there is no explore" [ "$status" -eq 5 ]
+check "it is refused as before" contains "$out" "Unknown option: stop"
+
+CLICKTEST_ENGINE=ps run_clicktest explore
+check "explore with no action is a wrong call" [ "$status" -eq 5 ]
+check "it lists the actions" contains "$out" "clicktest explore act --id"
+
+CLICKTEST_ENGINE=ps run_clicktest explore stop --target ssh://agent@host
+check "stop takes no --target: it acts on what start recorded" [ "$status" -eq 5 ]
+check "it says so" contains "$out" "Unknown argument for 'explore stop': --target"
+
+CLICKTEST_ENGINE=ps run_clicktest explore stop
+check "stop with nothing started is a wrong call" [ "$status" -eq 5 ]
+check "it says to start first" contains "$out" "No app is running"
+
+CLICKTEST_ENGINE=ps run_clicktest explore start --target ssh://agent@host
+check "start needs --database" [ "$status" -eq 5 ]
+check "before the Target is touched" [ -z "$calls" ]
+
+CLICKTEST_ENGINE=ps run_clicktest explore start --target ssh://agent@host --database fixtures/app.db --today 15/01/2026
+check "a malformed --today is refused" [ "$status" -eq 5 ]
+
+echo "not committed" > "$repo/uncommitted.txt"
+FAKE_ARCHIVE="$tmp/sent.tar" CLICKTEST_ENGINE=ps run_clicktest explore start --target ssh://agent@host --database fixtures/app.db --today 2026-01-15
+explore_dir="$(sed -n 's/^REMOTE_DIR=//p' "$state" 2>/dev/null)"
+check "start returns 0" [ "$status" -eq 0 ]
+check "it prints the engine's Started line" contains "$out" "Started: process 4242"
+check "the session folder is under C:/clicktest/explore" bash -c '[[ "$1" =~ ^C:/clicktest/explore/explore-[a-z0-9]{8}$ ]]' _ "$explore_dir"
+check "the working tree is sent there" contains "$calls" "tar -xf - -C '$explore_dir'"
+check "uncommitted changes are sent too" bash -c 'tar -tf "$1" | grep -q uncommitted.txt' _ "$tmp/sent.tar"
+check "the engine runs from the sent tree" \
+  contains "$calls" "-File '$explore_dir/lib/clicktest/win/Clicktest.ps1' explore -ExploreDir '$explore_dir' -Action start -SourceDir '$explore_dir'"
+check "the database and --today travel" contains "$calls" "-Database 'fixtures/app.db' -Today 2026-01-15"
+check "the state records the pid" grep -q "^PID=4242$" "$state"
+check "and the Target" grep -q "^TARGET=ssh://agent@host$" "$state"
+rm "$repo/uncommitted.txt"
+
+CLICKTEST_ENGINE=ps run_clicktest explore act --id SearchBox --action type --text ''
+check "type with an empty --text is fine: it clears the field" [ "$status" -eq 0 ]
+check "the empty text travels as b64:" contains "$calls" "-AutomationId 'SearchBox' -ElementAction type -Text 'b64:'"
+check "it prints the engine's answer" [ "$out" == "OK" ]
+
+CLICKTEST_ENGINE=ps run_clicktest explore act --id SearchBox --action type --text "it's"
+check "text is sent as base64, so quotes cannot break the command" contains "$calls" "-Text 'b64:aXQncw=='"
+
+CLICKTEST_ENGINE=ps run_clicktest explore act --id SearchBox --action type
+check "type without --text is a wrong call" [ "$status" -eq 5 ]
+check "it says how to clear a field" contains "$out" "pass --text '' to clear the field"
+
+CLICKTEST_ENGINE=ps run_clicktest explore act --id SearchBox --action drag
+check "an unknown element action is a wrong call" [ "$status" -eq 5 ]
+
+CLICKTEST_ENGINE=ps FAKE_ENGINE_EXIT=1 run_clicktest explore act --id Missing --action click
+check "a failed action is 1" [ "$status" -eq 1 ]
+
+CLICKTEST_ENGINE=ps run_clicktest explore screenshot
+check "screenshot asks the engine" contains "$calls" "explore -ExploreDir '$explore_dir' -Action screenshot"
+check "and copies the PNG to the checkout" contains "$calls" "agent@host:$explore_dir/screenshot.png $repo/explore-screenshot.png"
+check "it says where" contains "$out" "Screenshot: $repo/explore-screenshot.png"
+
+CLICKTEST_ENGINE=ps run_clicktest explore tree --out "$tmp/tree.txt"
+check "tree copies the dump to --out" contains "$calls" "agent@host:$explore_dir/tree.txt $tmp/tree.txt"
+check "it says where" contains "$out" "Tree dump: $tmp/tree.txt"
+
+CLICKTEST_ENGINE=ps run_clicktest explore stop
+check "stop returns 0" [ "$status" -eq 0 ]
+check "the engine stops the app" contains "$calls" "explore -ExploreDir '$explore_dir' -Action stop"
+check "the session folder is removed" contains "$calls" "Remove-Item -Recurse -Force '$explore_dir'"
+check "the state is removed" [ ! -f "$state" ]
+check "it says what it stopped" contains "$out" "Stopped: process 4242 on 'ssh://agent@host'."
+
+CLICKTEST_ENGINE=ps FAKE_ENGINE_EXIT=2 run_clicktest explore start --target ssh://agent@host --database fixtures/app.db
+check "a failed build is 2" [ "$status" -eq 2 ]
+check "nothing is recorded" [ ! -f "$state" ]
+check "and the sent tree is removed" contains "$(tail -1 <<< "$calls")" "Remove-Item -Recurse -Force 'C:/clicktest/explore/explore-"
+
+: > "$FAKE_LOG"
+out="$(CLICKTEST_ENGINE=ps "$repo/.agents/skills/click-test/scripts/explore-act.sh" --id SearchBox --action type 2>&1)"
+check "the skill's script goes to clicktest explore with CLICKTEST_ENGINE=ps" contains "$out" "pass --text '' to clear the field"
 
 echo
 echo "$tests_run tests, $failures failures"
