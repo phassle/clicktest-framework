@@ -75,17 +75,18 @@ Several agents can point `clicktest run` at one Target. Only the test step is se
 
 `clicktest restore --target ssh://user@host` makes a Target ready again:
 
-1. Run the Readiness check. A ready Target is left alone (exit 0).
-2. If a live lock is held, refuse with exit 6, naming the holder. `--force` overrides this; an agent should never pass it on its own.
-3. Reboot the Target. Auto-logon brings the Desktop session back.
-4. Wait for SSH to go away (at most 2 minutes), then run the Readiness check every 15 seconds until it passes, up to `--wait` minutes (default 10).
+1. If a live lock is held, refuse with exit 6, naming the holder. `--force` overrides this; an agent should never pass it on its own.
+2. Run the Readiness check. A ready Target is left alone (exit 0).
+3. A reboot fixes one reason only: the Desktop session is not there (disconnected, or no session at all). Auto-logon brings it back. For every other reason (a Windows setup screen, a resolution that is too small, no .NET or git, a session state that `quser` cannot read) a reboot does not help. With only such reasons, restore prints them with their fixes and exits 3 at once, without a reboot.
+4. Otherwise, reboot the Target.
+5. Wait for SSH to go away (at most 2 minutes), then run the Readiness check every 15 seconds until it passes, up to `--wait` minutes (default 10). If the Desktop session is back but a reason a reboot does not fix is left, stop at once: print what is still not ready and exit 3.
 
 On the Azure Target, with its Desktop session disconnected, the reboot took 51 seconds from the command to a passing Readiness check, and the screen resolution survived it.
 
 | Code | Meaning |
 |---|---|
 | 0 | The Target is ready (it was already, or it is after the reboot) |
-| 3 | The Target cannot be reached, or is still not ready after `--wait` minutes; the reasons are printed |
+| 3 | The Target cannot be reached, is not ready for a reason a reboot does not fix, or is still not ready after `--wait` minutes; the reasons are printed |
 | 5 | A wrong call: a malformed address, or `--target local` (a reboot of the machine you are on) |
 | 6 | The Target is busy and `--force` was not given |
 

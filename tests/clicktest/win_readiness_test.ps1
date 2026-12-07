@@ -18,23 +18,34 @@ Assert-Eq '1024x768' $ready.Resolution 'the verdict reports the resolution'
 
 $verdict = Get-ReadinessVerdict -Facts (New-Facts -Session 'Disconnected')
 Assert-True (-not $verdict.Ready) 'a disconnected session is not ready'
-Assert-True $verdict.Disconnected 'the verdict says the session is disconnected'
+Assert-True $verdict.RebootHelps 'a reboot can fix a disconnected session'
 Assert-True (($verdict.Reasons -join ' ') -like '*disconnected*') 'the reason names the disconnected session'
 
 $verdict = Get-ReadinessVerdict -Facts (New-Facts -Session 'Unknown')
 Assert-True (-not $verdict.Ready) 'an unknown session state is not ready'
-Assert-True (-not $verdict.Disconnected) 'an unknown session state is not called disconnected'
+Assert-True (-not $verdict.RebootHelps) 'a reboot does not fix an unknown session state: quser is still missing'
 Assert-True (($verdict.Reasons -join ' ') -like '*quser*') 'the reason says the session state could not be read'
 
-Assert-True (-not (Get-ReadinessVerdict -Facts (New-Facts -Width 1280 -Height 720)).Ready) '1280x720 is too short'
-Assert-True (-not (Get-ReadinessVerdict -Facts (New-Facts -DotNet $null)).Ready) 'no .NET is not ready'
-Assert-True (-not (Get-ReadinessVerdict -Facts (New-Facts -Git '')).Ready) 'no git is not ready'
+$verdict = Get-ReadinessVerdict -Facts (New-Facts -Width 1280 -Height 720)
+Assert-True (-not $verdict.Ready) '1280x720 is too short'
+Assert-True (-not $verdict.RebootHelps) 'a reboot does not fix a small resolution'
+Assert-True ($verdict.Reasons[0] -like '*set-resolution*') 'the reason names its fix'
+$verdict = Get-ReadinessVerdict -Facts (New-Facts -DotNet $null)
+Assert-True (-not $verdict.Ready) 'no .NET is not ready'
+Assert-True (-not $verdict.RebootHelps) 'a reboot does not install .NET'
+Assert-True ($verdict.Reasons[0] -like '*bootstrap.ps1*') 'the .NET reason names its fix'
+$verdict = Get-ReadinessVerdict -Facts (New-Facts -Git '')
+Assert-True (-not $verdict.Ready) 'no git is not ready'
+Assert-True (-not $verdict.RebootHelps) 'a reboot does not install git'
+Assert-True ($verdict.Reasons[0] -like '*bootstrap.ps1*') 'the git reason names its fix'
+Assert-True (-not $ready.RebootHelps) 'a ready Target needs no reboot'
 $all = Get-ReadinessVerdict -Facts (New-Facts -Session 'Disconnected' -Width 640 -Height 480 -DotNet $null -Git $null)
 Assert-Eq 4 $all.Reasons.Count 'every broken precondition gets its own reason'
+Assert-True $all.RebootHelps 'one reason a reboot can fix is enough for a reboot'
 
 $verdict = Get-ReadinessVerdict -Facts (New-Facts -SetupScreens @('WWAHost.exe -ServerName:App.wwa in session 1'))
 Assert-True (-not $verdict.Ready) 'a setup screen in the Desktop session is not ready'
-Assert-True (-not $verdict.Disconnected) 'a setup screen is not called disconnected'
+Assert-True (-not $verdict.RebootHelps) 'a reboot does not click a setup screen away'
 Assert-Eq 1 $verdict.Reasons.Count 'a setup screen gets one reason'
 Assert-True ($verdict.Reasons[0] -like '*WWAHost.exe -ServerName:App.wwa in session 1*') 'the reason names the setup screen and its session'
 Assert-True ($verdict.Reasons[0] -like '*DisablePrivacyExperience*') 'the reason names the policy'

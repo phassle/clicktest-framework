@@ -303,6 +303,12 @@ check "a ready Target restores with 0" [ "$status" -eq 0 ]
 check "restore asks the engine" contains "$calls" "/lib/clicktest/win/Clicktest.ps1' restore -Target 'ssh://agent@host'"
 check "without --force it passes none" bash -c '[[ "$1" != *"-Target '"'"'ssh://agent@host'"'"' -Force"* ]]' _ "$calls"
 check "a ready Target is not rebooted" bash -c '[[ "$1" != *shutdown* ]]' _ "$calls"
+check "and restore says there was nothing to do" contains "$out" "Nothing to restore"
+
+FAKE_ENGINE_EXIT=3 run_clicktest restore --target ssh://agent@host
+check "a Target a reboot cannot fix is 3" [ "$status" -eq 3 ]
+check "it is not rebooted" bash -c '[[ "$1" != *shutdown* ]]' _ "$calls"
+check "it is not called unreachable" bash -c '[[ "$1" != *"Could not reach"* ]]' _ "$out"
 
 FAKE_ENGINE_EXIT=6 run_clicktest restore --target ssh://agent@host --force
 check "a busy Target refuses with 6" [ "$status" -eq 6 ]
@@ -318,18 +324,22 @@ check "an unreachable Target fails restore with 3" [ "$status" -eq 3 ]
 check "without a reboot" bash -c '[[ "$1" != *shutdown* ]]' _ "$calls"
 
 # --- The reboot and the wait after it, with the clock, the sleep and the
-# probes faked: SSH answers until DOWN_AT, the check passes from READY_AT.
+# probes faked: SSH answers until DOWN_AT; from BACK_AT the Desktop session is
+# back, and restore's decision is then AFTER: 0 ready, 3 not ready for a
+# reason a reboot cannot fix.
 reboot_and_wait() {
   local limit="$1"
-  DOWN_AT="$2" READY_AT="$3" bash -c '
+  DOWN_AT="$2" BACK_AT="$3" AFTER="${4:-0}" bash -c '
     source "$1/lib/clicktest/client.sh"
     clock=0
     now() { echo "$clock"; }
     pause() { clock=$((clock + $1)); }
     ssh_answers() { ((clock < DOWN_AT)); }
-    check_once() {
-      if ((clock >= READY_AT)); then echo "Target is ready."; return 0; fi
-      echo "  - The Desktop session is not logged on yet."; return 3
+    restore_once() {
+      echo "restore_once $*" >> "$FAKE_LOG"
+      if ((clock < BACK_AT)); then echo "  - The Desktop session is not logged on yet."; return 10; fi
+      if ((AFTER == 3)); then echo "  - A Windows setup screen covers the desktop."; return 3; fi
+      echo "Target is ready."; return 0
     }
     ssh_exec() { echo "ssh_exec $2" >> "$FAKE_LOG"; }
     reboot_and_wait ssh://agent@host "$2"
@@ -353,6 +363,14 @@ status=$?
 check "a Target that is not ready at the limit is 3" [ "$status" -eq 3 ]
 check "it says so with the last reason" contains "$out" "still not ready after 125s:"
 check "and the reason" contains "$out" "  - The Desktop session is not logged on yet."
+
+: > "$FAKE_LOG"
+out="$(reboot_and_wait 600 20 200 3)"
+status=$?
+check "a Target that comes back with a reason a reboot cannot fix is 3" [ "$status" -eq 3 ]
+check "at once, without waiting for --wait" contains "$out" "after 200s"
+check "it reports what is still not ready" contains "$out" "  - A Windows setup screen covers the desktop."
+check "the wait asks restore's decision" contains "$(cat "$FAKE_LOG")" "restore_once ssh://agent@host"
 
 # --- explore
 state="$repo/.clicktest-explore/state"

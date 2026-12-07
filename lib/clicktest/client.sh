@@ -315,8 +315,9 @@ stop_interrupted_run() {
 # --- restore -----------------------------------------------------------------
 
 # clicktest_restore TARGET_FLAG WAIT_FLAG FORCE_FLAG
-# The engine says whether the Target is ready (0), busy (6) or needs a
-# reboot (10). On 10 this reboots it and waits for it to come back ready.
+# The engine says whether the Target is ready (0), not ready for a reason a
+# reboot does not fix (3), busy (6) or needs a reboot (10). On 10 this
+# reboots it and waits for it to come back ready.
 clicktest_restore() {
   local target wait_flag="$2" force=""
   target="$(resolve_target "$1")" || exit $?
@@ -329,7 +330,11 @@ clicktest_restore() {
   local status=0
   engine_sent "$target" "$REPO_DIR" restore -Target "'$target'" $force || status=$?
   case "$status" in
-    0 | 6) exit "$status" ;;
+    0)
+      echo "Nothing to restore."
+      exit 0
+      ;;
+    3 | 6) exit "$status" ;;
     10) ;;
     *)
       echo "Could not reach the Target at '$target'." >&2
@@ -342,8 +347,9 @@ clicktest_restore() {
 
 # reboot_and_wait TARGET LIMIT_SECONDS
 # Reboots TARGET, waits for SSH to stop answering (at most two minutes),
-# then runs the Readiness check every 15 seconds until it passes: auto-logon
-# takes a while after boot. Returns 0 when ready, 3 at LIMIT_SECONDS.
+# then asks the engine's restore decision every 15 seconds until the Target
+# is ready: auto-logon takes a while after boot. Returns 0 when ready, and 3
+# at LIMIT_SECONDS or as soon as only reasons a reboot does not fix are left.
 # The clock, the sleep and both probes are functions, so tests can fake them.
 reboot_and_wait() {
   local target="$1" limit="$2"
@@ -355,13 +361,20 @@ reboot_and_wait() {
     pause 5
   done
   echo "The Target is restarting. Waiting up to $((limit / 60)) minutes for it to be ready..."
-  local report="" elapsed
+  local report="" elapsed status
   while true; do
     elapsed=$(($(now) - start))
-    if report="$(check_once "$target" 2>&1)"; then
+    status=0
+    report="$(restore_once "$target" 2>&1)" || status=$?
+    if ((status == 0)); then
       echo "Target is ready after ${elapsed}s:"
       echo "$report"
       return 0
+    fi
+    if ((status == 3)); then
+      echo "The Target is back after ${elapsed}s, but still not ready:" >&2
+      echo "$report" >&2
+      return 3
     fi
     if ((elapsed >= limit)); then
       echo "Target is still not ready after ${elapsed}s:" >&2
@@ -388,7 +401,8 @@ first_reason() {
 now() { date -u +%s; }
 pause() { sleep "$1"; }
 ssh_answers() { ssh_exec "$1" "exit 0" >/dev/null 2>&1; }
-check_once() { engine_sent "$1" "$REPO_DIR" check -Target "'$1'"; }
+# -Force: the reboot is done, so a lock taken since then does not matter.
+restore_once() { engine_sent "$1" "$REPO_DIR" restore -Target "'$1'" -Force; }
 
 # --- explore -----------------------------------------------------------------
 # The app for an agent to learn before it writes a Click test. start records

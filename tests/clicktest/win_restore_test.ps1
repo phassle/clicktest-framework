@@ -1,5 +1,5 @@
 # Unit tests for lib/clicktest/win/Restore.ps1: when restore is refused,
-# when there is nothing to do, and when the Target needs a reboot.
+# when there is nothing to do, when a reboot can help and when it cannot.
 #   powershell -NoProfile -File tests/clicktest/win_restore_test.ps1
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -17,9 +17,10 @@ function Invoke-Captured {
     [PSCustomObject]@{ Result = $result; Text = $writer.ToString() }
 }
 
+$setupScreen = 'WWAHost.exe -ServerName:App.wwa in session 1'
 function New-Facts {
-    param($Session = 'Active')
-    [PSCustomObject]@{ SessionState = $Session; Width = 1280; Height = 1024; DotNetVersion = '10.0.100'; GitVersion = 'git version 2.47.0' }
+    param($Session = 'Active', $Git = 'git version 2.47.0', $SetupScreens = @())
+    [PSCustomObject]@{ SessionState = $Session; Width = 1280; Height = 1024; DotNetVersion = '10.0.100'; GitVersion = $Git; SetupScreens = $SetupScreens }
 }
 
 # --- The lock
@@ -36,12 +37,28 @@ $root = New-TestFolder
 try {
     $run = Invoke-Captured { Invoke-ClicktestRestore -Target 'ssh://agent@host' -Root $root -Facts (New-Facts) }
     Assert-Eq 0 $run.Result 'a ready Target needs nothing'
-    Assert-True ($run.Text -like '*already ready (resolution 1280x1024). Nothing to restore.*') "it says so (got '$($run.Text)')"
+    Assert-True ($run.Text -like '*Resolution: 1280x1024*Target is ready.*') "it says so, as check does (got '$($run.Text)')"
 
     $run = Invoke-Captured { Invoke-ClicktestRestore -Target 'ssh://agent@host' -Root $root -Facts (New-Facts -Session 'Disconnected') }
     Assert-Eq $script:RebootNeededCode $run.Result 'a disconnected session needs a reboot'
     Assert-True ($run.Text -like '*Target is not ready:*disconnected*') 'it says why'
     Assert-True ($run.Text -notlike '*clicktest restore --target*') 'it does not tell restore to run restore'
+
+    # Only reasons a reboot cannot fix: no reboot, the reasons with their fixes, 3.
+    $run = Invoke-Captured { Invoke-ClicktestRestore -Target 'ssh://agent@host' -Root $root -Facts (New-Facts -SetupScreens @($setupScreen)) }
+    Assert-Eq 3 $run.Result 'a setup screen alone is 3, without a reboot'
+    Assert-True ($run.Text -like "*Target is not ready:*$setupScreen*Click through it once*") "it names the setup screen and its fix (got '$($run.Text)')"
+    Assert-True ($run.Text -like '*A reboot does not fix this*') 'it says why it does not reboot'
+    $run = Invoke-Captured { Invoke-ClicktestRestore -Target 'ssh://agent@host' -Root $root -Facts (New-Facts -Git $null) }
+    Assert-Eq 3 $run.Result 'missing git is 3, without a reboot'
+    Assert-True ($run.Text -like '*git is not installed.*bootstrap.ps1*') "it names missing git and its fix (got '$($run.Text)')"
+    $run = Invoke-Captured { Invoke-ClicktestRestore -Target 'ssh://agent@host' -Root $root -Facts (New-Facts -Session 'Unknown') }
+    Assert-Eq 3 $run.Result 'a session state quser cannot read is 3: a reboot does not install quser'
+
+    # Both kinds: a reboot, and the client reports what is still not ready.
+    $run = Invoke-Captured { Invoke-ClicktestRestore -Target 'ssh://agent@host' -Root $root -Facts (New-Facts -Session 'Disconnected' -SetupScreens @($setupScreen)) }
+    Assert-Eq $script:RebootNeededCode $run.Result 'a disconnected session and a setup screen need a reboot'
+    Assert-True ($run.Text -like "*disconnected*$setupScreen*") "it names both reasons (got '$($run.Text)')"
 
     $lockText = Format-LockRecord -RunId 'r9' -Caller 'other@box' -StartEpoch (Get-UnixNow) -TimeoutSeconds 600
     Set-Content -LiteralPath (Join-Path $root 'lock.txt') -Value $lockText -NoNewline
