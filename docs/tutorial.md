@@ -571,7 +571,7 @@ flowchart TD
 ### 7.1 Run the installer
 
 **Who:** agent, in a branch of the person's repo, with a clone of this repo beside it.
-**Why:** the framework is about 50 files in nine places; the installer copies exactly those, fills in your app's names, and records what it wrote, so the next run can update it.
+**Why:** the framework is about 45 files in a dozen places; the installer copies exactly those, fills in your app's names, and records what it wrote, so the next run can update it.
 
 **Do (bash; Git Bash on Windows):**
 
