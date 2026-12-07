@@ -1,5 +1,7 @@
 # Test tool and hosted runner for Click tests
 
+> **2026-12-07:** the Click tests now target .NET 10 ([ADR 0016](0016-dotnet-10-and-sdks-from-the-projects.md)). FlaUI 5.0 still targets .NET 8, and a .NET 10 project uses it unchanged.
+
 **Context.** The outer loop needs a way to drive a Windows desktop app's real UI from GitHub Actions and get back a screenshot and a pass/fail result.
 
 **Decision.** Click tests are written in C# with FlaUI's UIA3 library, run under NUnit, and the outer loop runs on GitHub's hosted Windows runner pinned to `windows-2025` (not `windows-latest`), decided on [ticket 25](https://github.com/phassle/App-QA-POC/issues/25).

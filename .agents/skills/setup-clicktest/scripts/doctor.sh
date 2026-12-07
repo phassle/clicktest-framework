@@ -88,13 +88,13 @@ fi
 install_hint() {
   case "$os:$1" in
     windows:git) echo "winget install --id Git.Git --exact" ;;
-    windows:dotnet) echo "winget install --id Microsoft.DotNet.SDK.8 --exact" ;;
+    windows:dotnet) echo "winget install --id Microsoft.DotNet.SDK.10 --exact" ;;
     windows:gh) echo "winget install --id GitHub.cli --exact" ;;
     windows:az) echo "winget install --id Microsoft.AzureCLI --exact" ;;
     windows:tailscale) echo "winget install --id Tailscale.Tailscale --exact" ;;
     windows:ssh) echo "use Git Bash's ssh: winget install --id Git.Git --exact" ;;
     macos:git) echo "brew install git" ;;
-    macos:dotnet) echo "brew install --cask dotnet-sdk@8" ;;
+    macos:dotnet) echo "brew install --cask dotnet-sdk@10" ;;
     macos:gh) echo "brew install gh" ;;
     macos:az) echo "brew install azure-cli" ;;
     macos:tailscale) echo "brew install --cask tailscale" ;;
@@ -103,7 +103,7 @@ install_hint() {
   esac
 }
 
-# --- git, .NET 8, gh ---
+# --- git, .NET 10, gh ---
 
 if have git; then
   version="$(git --version 2>/dev/null)"
@@ -114,29 +114,30 @@ else
 fi
 
 if have dotnet; then
-  sdk8="" others=""
+  sdk10="" others="" newer=false
   while IFS= read -r sdk; do
     sdk="${sdk%% *}"
     [[ -n "$sdk" ]] || continue
-    if [[ "$sdk" == 8.* ]]; then
-      sdk8="$sdk"
+    if [[ "$sdk" == 10.* ]]; then
+      sdk10="$sdk"
     else
       others="${others:+$others, }$sdk"
+      [[ "${sdk%%.*}" =~ ^[0-9]+$ && "${sdk%%.*}" -gt 10 ]] && newer=true
     fi
   done < <(dotnet --list-sdks 2>/dev/null)
-  if [[ -n "$sdk8" ]]; then
-    line OK "dotnet $sdk8"
+  if [[ -n "$sdk10" ]]; then
+    line OK "dotnet $sdk10"
   else
     fix="$(install_hint dotnet)"
-    if [[ "$os" != "windows" && -n "$others" ]]; then
+    if [[ "$os" != "windows" && "$newer" == true ]]; then
       fix="put DOTNET_ROLL_FORWARD=Major in front of dotnet run and dotnet test (tutorial 3.1)"
     fi
-    line MISS "dotnet 8 SDK, found only ${others:-none}   (local: builds the app; ssh: only for unit tests and the evidence page)   fix: $fix"
-    needs local "dotnet 8"
+    line MISS "dotnet 10 SDK, found only ${others:-none}   (local: builds the app; ssh: only for unit tests and the evidence page)   fix: $fix"
+    needs local "dotnet 10"
   fi
 else
-  line MISS "dotnet 8 SDK   (local: builds the app; ssh: only for unit tests and the evidence page)   fix: $(install_hint dotnet)"
-  needs local "dotnet 8"
+  line MISS "dotnet 10 SDK   (local: builds the app; ssh: only for unit tests and the evidence page)   fix: $(install_hint dotnet)"
+  needs local "dotnet 10"
 fi
 
 if have gh; then

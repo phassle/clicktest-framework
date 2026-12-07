@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <!-- Plain net8.0 console app: shells out to the `gh` CLI (already on the
+    <!-- Plain net10.0 console app: shells out to the `gh` CLI (already on the
          hosted runner's PATH, and whatever the caller already uses to
          authenticate) rather than talking to the GitHub API directly, the
          same way this repo's bash scripts already use `gh` for anything
@@ -10,7 +10,7 @@
          lib/clicktest's ssh/scp-touching functions are not, plus the CLI
          entry point (Program.cs) that wires PrComment.Core's pure logic to
          it. -->
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <OutputType>Exe</OutputType>

@@ -29,20 +29,20 @@ jobs:
       - name: Script tests (bash and PowerShell)
         run: bash tests/run.sh
 
-      - name: Set up .NET 8
+      - name: Set up .NET 10
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
 
       # FrontDesk.Core's logic (clock, data access, search -- Spec 40, "The
-      # app's logic behind the forms") is a plain net8.0 project built with
+      # app's logic behind the forms") is a plain net10.0 project built with
       # TDD precisely so this runs here, on the same runner as the script
       # tests, with no Windows Desktop session needed (ticket 46).
       - name: Front desk logic unit tests (dotnet test)
         run: dotnet test tests/FrontDesk.Core.Tests/FrontDesk.Core.Tests.csproj --configuration Release
 
       # The PR comment script's Gherkin parser, TRX reader, Scenario matcher
-      # and comment renderer are plain net8.0 logic for the same reason
+      # and comment renderer are plain net10.0 logic for the same reason
       # (ticket 47; Spec 40, "Testing Decisions": unit tests for the Gherkin
       # parser and the matching, including "no test" and a duplicate).
       - name: PR comment script unit tests (dotnet test)

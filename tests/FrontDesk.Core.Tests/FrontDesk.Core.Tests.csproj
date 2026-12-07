@@ -1,10 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <!-- Plain net8.0: unit tests for FrontDesk.Core's logic need no Desktop
+    <!-- Plain net10.0: unit tests for FrontDesk.Core's logic need no Desktop
          session, so `dotnet test` runs on a Mac (Spec 40, "Testing
          Decisions"). -->
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>

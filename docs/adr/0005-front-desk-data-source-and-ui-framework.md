@@ -1,5 +1,7 @@
 # Front desk app: data source, UI framework, and a mock fixture
 
+> **2026-12-07:** the example app is WinForms on .NET 10 now ([ADR 0016](0016-dotnet-10-and-sdks-from-the-projects.md)). .NET 8 left support on 2026-11-10.
+
 **Context.** [Ticket 28](https://github.com/phassle/App-QA-POC/issues/28) asked how the front desk app gets its data and whether it is built with WinForms or WPF, for [ticket 46](https://github.com/phassle/App-QA-POC/issues/46) (search, AC1) to build on.
 
 **Decision.** WinForms on .NET 8, the same framework the trivial app already proved the two loops with (ticket 41). The app reads beefcake's SQLite file directly, with plain SQL through `Microsoft.Data.Sqlite` (an ADO.NET driver, not an ORM) — no repository abstraction beyond `FrontDesk.Core.MemberRepository`, and no second data-access layer. All date logic goes through one `IClock` (`FixedClock`/`SystemClock`), which `--today` overrides.

@@ -40,12 +40,21 @@ jobs:
       - name: Check out the repo
         uses: actions/checkout@v4
 
-      # PrComment targets .NET 8. An app on another SDK adds its version as
-      # a second line.
+      # One SDK per .NET version the projects target: PrComment's (.NET 10)
+      # and the app's, read from the .csproj files. An app on another SDK
+      # needs no edit of this file.
+      - name: Find the .NET SDKs the projects need
+        id: sdks
+        shell: bash
+        run: |
+          sdks="$(bash lib/clicktest/dotnet-sdks.sh)" || { echo "$sdks"; exit 1; }
+          echo "Needs: ${sdks//$'\n'/, }"
+          { echo 'versions<<EOF'; echo "$sdks"; echo 'EOF'; } >>"$GITHUB_OUTPUT"
+
       - name: Set up .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: ${{ steps.sdks.outputs.versions }}
 
       - name: Run the Click tests (clicktest run --target local)
         shell: bash
@@ -155,10 +164,10 @@ jobs:
       - name: Check out the repo
         uses: actions/checkout@v4
 
-      - name: Set up .NET 8
+      - name: Set up .NET 10, for PrComment
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
 
       - name: Download the Evidence
         uses: actions/download-artifact@v4

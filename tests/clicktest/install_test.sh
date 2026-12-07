@@ -217,7 +217,21 @@ install "$repo" --app-project src/Notes/Notes.csproj --app-name Jot
 assert_eq "0" "$status" "installs with --app-name"
 assert_file "$repo/tests/Jot.ClickTests/Jot.ClickTests.csproj" "--app-name names the Click test project"
 assert_contains "$(cat "$repo/clicktest.config")" "src/Notes/bin/Release/net9.0-windows/NotesApp.exe" "reads AssemblyName and TargetFramework from the app project"
-assert_contains "$out" "9.0" "says the workflow needs the app's SDK"
+assert_not_contains "$out" "dotnet-version" "an app on another SDK needs no edit of the workflow"
+assert_eq "$(printf '10.0.x\n9.0.x')" "$(cd "$repo" && bash lib/clicktest/dotnet-sdks.sh)" \
+  "the installed repo names both SDKs: PrComment's and the app's"
+assert_contains "$(cat "$repo/.github/workflows/click-test.yml")" "lib/clicktest/dotnet-sdks.sh" \
+  "the workflow reads the SDKs from the repo"
+
+# --- An app whose TargetFramework is not netX.Y-windows ---
+
+new_repo
+sed -i.bak 's#<TargetFramework>net8.0-windows</TargetFramework>##' "$repo/src/Notes/Notes.csproj"
+install "$repo" --app-project src/Notes/Notes.csproj
+assert_eq "0" "$status" "installs for an app with no TargetFramework of its own"
+assert_contains "$(cat "$repo/tests/Notes.ClickTests/Notes.ClickTests.csproj")" \
+  "<TargetFramework>net10.0-windows</TargetFramework>" "the fallback framework is net10.0-windows"
+assert_contains "$out" "targets net10.0-windows" "says which framework the Click test project took"
 
 # --- AGENTS.md of the person's own ---
 

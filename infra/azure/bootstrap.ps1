@@ -44,8 +44,8 @@ Set-ExecutionPolicy Bypass -Scope Process -Force
 [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072
 Invoke-Expression ((New-Object System.Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1'))
 $choco = Join-Path $env:ProgramData 'chocolatey\bin\choco.exe'
-& $choco install -y --no-progress dotnet-8.0-sdk git
-if ($LASTEXITCODE -ne 0) { throw 'choco install dotnet-8.0-sdk git failed' }
+& $choco install -y --no-progress dotnet-10.0-sdk git
+if ($LASTEXITCODE -ne 0) { throw 'choco install dotnet-10.0-sdk git failed' }
 
 Write-Output '3/7 Tailscale'
 $tailscale = 'C:\Program Files\Tailscale\tailscale.exe'

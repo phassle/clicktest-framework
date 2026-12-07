@@ -1,5 +1,7 @@
 # Pull request comment with the result per Scenario
 
+> **2026-12-07:** `PrComment` and `PrComment.Core` are plain `net10.0` now, not `net8.0` ([ADR 0016](0016-dotnet-10-and-sdks-from-the-projects.md)). The reasons below still hold.
+
 **Context.** [Ticket 47](https://github.com/phassle/App-QA-POC/issues/47) asked for one pull request comment with a row per Scenario (id, name, Given/When/Then, result, a link to the Evidence), reading the Spec behind the PR, its Gherkin, the TRX report and the Evidence folder (Spec #40, "Scenarios and binding"; [ticket 29](https://github.com/phassle/App-QA-POC/issues/29)). Three things had to be decided that ticket 29 left open: what language the script is written in, how CI finds the Spec behind a pull request, and what "a link to the Evidence" points at.
 
 **Decision.**

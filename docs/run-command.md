@@ -141,7 +141,7 @@ What a run builds and tests is named in `clicktest.config`, in the repo root:
 | `CLICKTEST_SOLUTION` | what the build restores and builds: a `.sln` or one `.csproj` | `FrontDesk.sln` |
 | `CLICKTEST_PROJECT` | the Click test project the test step runs | `tests/FrontDesk.ClickTests/FrontDesk.ClickTests.csproj` |
 | `CLICKTEST_FILTER` | the `dotnet test --filter` | `FullyQualifiedName~FrontDesk.ClickTests` |
-| `CLICKTEST_APP_EXE` | the built app, for `explore start` to launch | `src/FrontDesk/bin/Release/net8.0-windows/FrontDesk.exe` |
+| `CLICKTEST_APP_EXE` | the built app, for `explore start` to launch | `src/FrontDesk/bin/Release/net10.0-windows/FrontDesk.exe` |
 | `CLICKTEST_APP_ARGS` | optional: the arguments `explore start` gives the app when none follow `--` | `--database copy:fixtures/front-desk/front-desk.db --today 2026-01-15` |
 
 In `CLICKTEST_APP_ARGS`, whitespace separates the arguments; double quotes group a value with spaces (`--title "two words"`), and `""` is an empty argument. There is no escape character, so a value cannot hold a double quote: pass such a value after `--` instead.

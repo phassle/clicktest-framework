@@ -1,11 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <!-- Plain net8.0, not net8.0-windows: the logic behind the forms (clock,
+    <!-- Plain net10.0, not net10.0-windows: the logic behind the forms (clock,
          data access, search) is built with TDD as unit tests that need no
          Desktop session (Spec 40, "The app's logic behind the forms"), so
          this project (and its test project) must build and run on a Mac. -->
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>FrontDesk.Core</RootNamespace>

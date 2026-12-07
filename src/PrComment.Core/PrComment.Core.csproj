@@ -1,13 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <!-- Plain net8.0: the Gherkin parser, the TRX reader, the matcher and the
+    <!-- Plain net10.0: the Gherkin parser, the TRX reader, the matcher and the
          comment renderer are pure logic with no GitHub call and no Desktop
          session, so `dotnet test` runs on a Mac (ticket 47; Spec 40, "Testing
          Decisions": "The pull request comment script: unit tests for the
          Gherkin parser and for matching a test to a Scenario, including 'no
          test' and a duplicate"). -->
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>PrComment.Core</RootNamespace>
