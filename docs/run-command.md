@@ -39,7 +39,7 @@ Both modes run the same engine (`lib/clicktest/win/`), the same steps, the same 
 1. Remove run folders older than 24 hours (never the current run's, never the lock holder's).
 2. Build: `dotnet restore` and `dotnet build --configuration Release`. No lock is held, so it can overlap another run's tests.
 3. Take the lock (see "The queue").
-4. Run the Readiness check. It runs after the lock, so it never judges a desktop another run is using.
+4. Run the Readiness check. It runs after the lock, so it never judges a desktop another run is using. It checks that the Desktop session is active, the screen is at least 1024x768, .NET and git are installed, and no Windows setup screen covers the desktop. A setup screen is `WWAHost.exe -ServerName:App.wwa` running in any session but 0, such as "Choose privacy settings for your device". The check reads it from the process list, so it finds it from an SSH shell in session 0 too. Click tests pass under such a screen, but every screenshot shows it. Click through it once; the policy `DisablePrivacyExperience` (set by `infra/azure/bootstrap.ps1`) keeps the privacy screen from coming back.
 5. Test: `dotnet test` on the Click test project, with the filter from `clicktest.config`.
 6. Release the lock, collect the Evidence, print `Evidence: evidence/<run-id>` and exit.
 
