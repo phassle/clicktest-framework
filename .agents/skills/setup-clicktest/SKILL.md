@@ -2,7 +2,7 @@
 name: setup-clicktest
 description: "Set up Click tests from nothing to a green ./clicktest run: tools, logins, a Target (this Windows desktop, or an Azure VM over SSH), clicktest.config, and a new app's first Click test. Use when setting up, installing or configuring Click tests or the Run command, on a new machine, for a new Target, to get started, or when onboarding a new app."
 metadata:
-  version: 0.1.0
+  version: 0.2.0
 ---
 
 # Set up Click tests
@@ -26,7 +26,7 @@ bash .agents/skills/setup-clicktest/scripts/doctor.sh --root <their repo>   # fo
 
 It is read-only. `OK` is done, `MISS` and `BAD` are to do (each names the way that needs it and the fix for this OS), `INFO` is never a blocker. The `SUMMARY` line says whether `local` and `ssh` are ready. Ask nothing the report already answers.
 
-Run it from this repo's checkout, also for an app in another repo. On a machine with nothing yet, the doctor is not there to run: do A1 to A3 below first (on a Mac, B1 and A2 to A3), then run it. On Windows, Git for Windows comes first, since everything here runs in Git Bash.
+Run it from this repo's checkout, also for an app in another repo. On a machine with nothing yet, the doctor is not there to run: the person follows [Before you start](../../../docs/tutorial.md#before-you-start-a-machine-with-nothing-on-it) first (Git, gh, the GitHub login and the clone), then runs it.
 
 **Done when:** you know, for every line, whether it blocks the way the person will take.
 
@@ -53,7 +53,8 @@ Before you change anything, show a short numbered plan built from the doctor's r
 | A1 | git, .NET 8 SDK, gh | agent, after asking; the person approves each Windows install prompt | [1.1](../../../docs/tutorial.md#11-install-the-tools), the commands in the doctor's `fix:` | in a new Git Bash, the "Expect" of 1.1; once cloned, doctor: `OK git`, `OK dotnet 8.0...`, `OK gh` |
 | A2 | GitHub login | person: `gh auth login` | [1.2](../../../docs/tutorial.md#12-the-repo) | doctor: `OK gh logged in` |
 | A3 | Clone, unit tests | agent | [1.2](../../../docs/tutorial.md#12-the-repo) | the unit tests pass |
-| A4 | Hands off | person, told by the agent | the run takes over the mouse and keyboard ([1.3](../../../docs/tutorial.md#13-run-the-click-tests-on-your-own-desktop)) | the person says go |
+| A4 | Readiness check | agent | [1.3](../../../docs/tutorial.md#13-check-that-your-desktop-is-ready): `./clicktest check --target local` | `Target is ready.` |
+| A5 | Hands off | person, told by the agent | the run takes over the mouse and keyboard ([1.4](../../../docs/tutorial.md#14-run-the-click-tests-on-your-own-desktop)) | the person says go |
 
 Then the finish line (step 5) with `--target local`. After that, the Outer loop needs nothing installed: [Part 2](../../../docs/tutorial.md#part-2-the-outer-loop-every-pull-request).
 
@@ -67,7 +68,7 @@ Then the finish line (step 5) with `--target local`. After that, the Outer loop 
 | B4 | Is there a Target already? | agent. The scripts use the az CLI's current subscription; if the person means another one, they run `az account set --subscription "<name>"` | `infra/azure/start-vm.sh --list` | a server in state `VM running` or `VM deallocated`: skip to B9. `not found`: go on |
 | B5 | Windows licence | person decides; unsure means the default, Windows Server | [3.3](../../../docs/tutorial.md#33-azure-login-and-the-windows-licence) | a yes or no, kept out of the repo |
 | B6 | Tailscale auth key | person | [3.4](../../../docs/tutorial.md#34-a-tailscale-auth-key) | the person has the key |
-| B7 | Create the VM | **ask first: it costs money.** The agent writes the exact command; the person runs it in their own terminal, so the key and the one-time password stay out of the chat | [3.5](../../../docs/tutorial.md#35-create-the-machine) | `Done.` and the address; the person saved the password |
+| B7 | Create the VM | **ask first: it costs money.** The agent writes the exact command with a placeholder for the key; the person runs it in their own terminal, so the key and the one-time password stay out of the chat | [3.5](../../../docs/tutorial.md#35-create-the-machine) | the person saw `Done.` and saved the password; the agent runs the check at the end of 3.5 |
 | B8 | Disable key expiry | person | [3.6](../../../docs/tutorial.md#36-stop-tailscale-from-logging-the-target-out) | the person confirms |
 | B9 | Start it, Readiness check | agent (the `start-server` skill) | [4.1](../../../docs/tutorial.md#41-start-it-and-run-the-readiness-check) | `Target is ready.` |
 | B10 | Screen size | agent | [4.2](../../../docs/tutorial.md#42-set-the-screen-size-once-per-vm) | `Resolution: 1280x1024` |
@@ -82,49 +83,42 @@ Then the finish line (step 5).
 
 1. `./clicktest check` (Way A: `./clicktest check --target local`) prints `Target is ready.`
 2. `./clicktest run` (Way A: `--target local`), with a Bash timeout of 600000 ms, exits 0. The last line is `Evidence: evidence/<run-id>`.
-3. Open one screenshot and tell the person what it shows. Way A: `find evidence/<run-id> -name '*.png'`; ways B and C: the top of `evidence/<run-id>/`. It must show the app in the state its Scenario names, not a Windows setup screen ([1.4](../../../docs/tutorial.md#14-look-at-the-screenshots)).
-4. Tell the person what comes next: the `click-test` skill to write a Click test for a Scenario; the `start-server` skill when the VM is stopped (every evening); "Disconnect to console" before closing Remote Desktop ([4.4](../../../docs/tutorial.md#44-if-you-use-remote-desktop)).
+3. Open one screenshot and tell the person what it shows: `find evidence/<run-id> -name '*.png'`. It must show the app in the state its Scenario names, not a Windows setup screen ([1.5](../../../docs/tutorial.md#15-look-at-the-screenshots)).
+4. Tell the person what comes next: the `click-test` skill to write a Click test for a Scenario; the `start-server` skill when the VM is stopped (every evening); "Disconnect to console" before closing Remote Desktop, or `./clicktest restore` if they forgot ([4.4](../../../docs/tutorial.md#44-if-you-use-remote-desktop)).
 
 ## 6. Another app, in the person's own repo
 
-Clone the person's repo beside this one and work in a branch of it; this repo stays the source to copy from. If the repo is not theirs, the rules of [Part 7](../../../docs/tutorial.md#part-7-another-app) apply first.
+Clone the person's repo beside this one and work in a branch of it; this repo stays the source to copy from. The steps are [Part 7 of the tutorial](../../../docs/tutorial.md#part-7-your-own-app-in-your-own-repo); what a team takes, changes and decides is the [adoption guide](../../../docs/adoption-guide.md). Tell the person once that this route has not been run end to end in another repo yet. If the repo is not theirs, follow [Part 8](../../../docs/tutorial.md#part-8-someone-elses-app-built-on-the-target) instead, and its rules first.
 
-**The person decides**, before you copy anything:
+**The person decides**, before you copy anything: the list at the top of [Part 7](../../../docs/tutorial.md#part-7-your-own-app-in-your-own-repo) (the solution and the Click test project, the app's start state, the first Scenario, what a pull request shows, a test account).
 
-- which solution builds the app, and where the Click test project lives and what it is called;
-- the app's start state for a test: the data it opens and any fixed date. The copied `ClickTestBase` and explore scripts start the front desk app with `--database` and `--today`; the new app's own arguments replace them;
-- the first Scenario;
-- whether a pull request gets only the Evidence artifact or also the per-Scenario comment (that brings `src/PrComment*`);
-- a test account, if the app sits behind a sign-in ([7.3](../../../docs/tutorial.md#73-look-at-the-app-before-writing-a-scenario)).
-
-If the app does not build with `dotnet build` (an older .NET Framework app), see [7.2](../../../docs/tutorial.md#72-build-it) first.
+If the app does not build with `dotnet build` (an older .NET Framework app), see [8.2](../../../docs/tutorial.md#82-build-it) first.
 
 | # | Item | Who | Do | Verify |
 |---|---|---|---|---|
-| N1 | The Run command: `clicktest`, `lib/clicktest/`, `clicktest.config` | agent | [adoption guide 2](../../../docs/adoption-guide.md#2-the-run-command) | doctor `--root`: `OK run-command` |
-| N2 | The four `CLICKTEST_` lines | agent | [run-command.md](../../../docs/run-command.md#another-apps-click-tests); `CLICKTEST_APP_EXE` is the Release build's path | doctor: `OK` for SOLUTION, PROJECT, FILTER (PROJECT turns `OK` once N4 exists) |
-| N3 | The first Spec: one issue, one Scenario `AS-1` in a fenced `gherkin` block | agent drafts, person agrees | [7.4](../../../docs/tutorial.md#74-write-the-spec-and-the-click-tests) step 1; the `spec-to-scenarios` skill if installed | the person approves the Scenario |
-| N4 | The Click test project, with `tests/FrontDesk.ClickTests/Shared/` (`ClickTestBase`, `ClickTestEvidence`, `ClickTestWait`) as its start | agent | [7.4](../../../docs/tutorial.md#74-write-the-spec-and-the-click-tests) step 2, [adoption guide 3](../../../docs/adoption-guide.md#3-the-first-click-test) | `dotnet build` of it succeeds on Windows |
-| N5 | The `click-test` skill and its explore scripts, adapted to the app's start arguments | agent | [adoption guide 5](../../../docs/adoption-guide.md#5-the-agent) | `explore-app.sh start` opens the app |
-| N6 | The first `AutomationId`s and the first Click test | agent, handing over to the `click-test` skill | that skill | the finish line (step 5) is green |
-| N7 | The Outer loop workflow | agent, then a pull request the person opens or approves | [adoption guide 4](../../../docs/adoption-guide.md#4-the-outer-loop), [Part 2](../../../docs/tutorial.md#part-2-the-outer-loop-every-pull-request) | the pull request's checks are green |
+| N1 | Copy the Run command and the skills | agent | [7.1](../../../docs/tutorial.md#71-copy-the-run-command-and-the-skills) | doctor `--root`: `OK run-command` |
+| N2 | The four `CLICKTEST_` lines | agent | [7.2](../../../docs/tutorial.md#72-describe-your-app-in-clicktestconfig) | doctor: `OK` for SOLUTION, PROJECT, FILTER (PROJECT turns `OK` once N3 exists) |
+| N3 | The Click test project | agent | [7.3](../../../docs/tutorial.md#73-the-click-test-project-from-nothing) | `dotnet build` of it succeeds |
+| N4 | The first Spec: one issue, one Scenario `AS-1` in a fenced `gherkin` block | agent drafts, person agrees | [7.4](../../../docs/tutorial.md#74-the-first-spec-and-scenario) | the person approves the Scenario |
+| N5 | The first `AutomationId`s and the first Click test | agent, handing over to the `click-test` skill | [7.5](../../../docs/tutorial.md#75-the-first-click-test) | the finish line (step 5) is green |
+| N6 | The Outer loop workflow | agent, then a pull request the person opens or approves | [7.6](../../../docs/tutorial.md#76-the-outer-loop-workflow) | the pull request's checks are green and the comment shows `AS-1` |
 
-N5 and N6 need a Target from way A, B or C. Commit N1 to N7 in the person's branch; ask before pushing it.
+N5 needs a Target from way A, B or C. Commit N1 to N6 in the person's branch; ask before pushing it.
 
 ## When it fails
 
 | Exit or symptom | Meaning | Fix |
 |---|---|---|
-| exit 1 | a Click test failed | its screenshot and UI tree in the Evidence ([1.3](../../../docs/tutorial.md#13-run-the-click-tests-on-your-own-desktop)) |
-| exit 2 | the build failed | `build-output.log` in the Evidence ([1.3](../../../docs/tutorial.md#13-run-the-click-tests-on-your-own-desktop)) |
-| exit 3 | the Target is not ready or not reachable | [4.1](../../../docs/tutorial.md#41-start-it-and-run-the-readiness-check) "If not"; a Desktop session reason: `./clicktest restore` ([4.4](../../../docs/tutorial.md#44-if-you-use-remote-desktop)) |
-| exit 4 | timeout | the screenshot or the build log ([1.3](../../../docs/tutorial.md#13-run-the-click-tests-on-your-own-desktop)) |
+| exit 1 | a Click test failed | its screenshot and UI tree in the Evidence ([1.4](../../../docs/tutorial.md#14-run-the-click-tests-on-your-own-desktop)) |
+| exit 2 | the build failed | `build-output.log` in the Evidence ([docs/run-command.md](../../../docs/run-command.md)) |
+| exit 3 | the Target is not ready or not reachable | Way A: the reasons `./clicktest check --target local` prints ([1.3](../../../docs/tutorial.md#13-check-that-your-desktop-is-ready)); ways B and C: [4.1](../../../docs/tutorial.md#41-start-it-and-run-the-readiness-check) "If not", and for a Desktop session reason `./clicktest restore` ([4.4](../../../docs/tutorial.md#44-if-you-use-remote-desktop)), which reboots the Target and waits |
+| exit 4 | timeout | the screenshot or the build log ([docs/run-command.md](../../../docs/run-command.md)) |
 | exit 5 | a wrong call: no Target, a bad address, a dirty tree or an unpushed commit | read the message; [4.3](../../../docs/tutorial.md#43-name-the-target-once), [Part 5](../../../docs/tutorial.md#part-5-way-b-the-inner-loop-over-ssh) |
-| exit 6 | another run holds the Target | wait, or `--wait <minutes>` ([Part 5](../../../docs/tutorial.md#part-5-way-b-the-inner-loop-over-ssh)) |
+| exit 6 | another run holds the Target, also in `local` mode | wait, or `--wait <minutes>` ([Part 5](../../../docs/tutorial.md#part-5-way-b-the-inner-loop-over-ssh)) |
 | VM running, SSH never answers | Tailscale on the VM logged out | [4.1](../../../docs/tutorial.md#41-start-it-and-run-the-readiness-check) "If not", then [3.6](../../../docs/tutorial.md#36-stop-tailscale-from-logging-the-target-out) |
-| green tests, screenshots show a Windows setup screen | the privacy screen covers the app | [Part 8](../../../docs/tutorial.md#part-8-traps-already-found) |
+| green tests, screenshots show a Windows setup screen | the privacy screen covers the app | [Part 9](../../../docs/tutorial.md#part-9-traps-already-found) |
 | `ssh` hangs, on Windows | Windows' own `ssh.exe` | Git Bash's `ssh` ([3.1](../../../docs/tutorial.md#31-install-the-tools-on-your-machine)) |
-| `dotnet run` fails on a Mac with only .NET 10 | the tools target .NET 8 | `DOTNET_ROLL_FORWARD=Major` ([3.1](../../../docs/tutorial.md#31-install-the-tools-on-your-machine)) |
+| `dotnet run` fails on a Mac with only a newer .NET | the tools target .NET 8 | `brew install --cask dotnet-sdk@8`, or `DOTNET_ROLL_FORWARD=Major` ([3.1](../../../docs/tutorial.md#31-install-the-tools-on-your-machine)) |
 | small, hard-to-read screenshots | the VM's 1024x768 desktop | [4.2](../../../docs/tutorial.md#42-set-the-screen-size-once-per-vm) |
 
-Anything else: [Part 8](../../../docs/tutorial.md#part-8-traps-already-found).
+Anything else: [Part 9](../../../docs/tutorial.md#part-9-traps-already-found).
