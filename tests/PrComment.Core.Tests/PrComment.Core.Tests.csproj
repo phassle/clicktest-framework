@@ -1,10 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <!-- Plain net8.0, same reason as FrontDesk.Core.Tests: this logic needs
+    <!-- Plain net10.0, same reason as FrontDesk.Core.Tests: this logic needs
          no Desktop session, so it runs in checks.yml on the Mac/Linux runner,
          not in the Windows click-test workflow. -->
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
