@@ -539,7 +539,7 @@ Set-Location C:\Source\<owner>\<app>
 **Who:** agent.
 **Why:** a Scenario must describe what the app really does, and a Click test needs a way to find each element.
 
-**Do:** start the app in the Desktop session (through a scheduled task with `/it`, as `infra/azure/set-resolution.ps1` does), take a screenshot, and dump its UI Automation tree: control type, name, `AutomationId`, class, enabled. Try each interaction by hand and check what changed.
+**Do:** start the app in the Desktop session (through a scheduled task with `/it`, as `lib/clicktest/win/Desktop.ps1` does), take a screenshot, and dump its UI Automation tree: control type, name, `AutomationId`, class, enabled. Try each interaction by hand and check what changed.
 
 **What a real app may show:**
 

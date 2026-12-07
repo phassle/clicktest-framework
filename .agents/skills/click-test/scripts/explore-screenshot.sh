@@ -6,6 +6,10 @@
 # --out defaults to explore-screenshot.png in the repo root.
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# With CLICKTEST_ENGINE=ps the Run command's PowerShell engine does it.
+if [[ "${CLICKTEST_ENGINE:-}" == "ps" ]]; then
+  exec "$here/../../../../clicktest" explore screenshot "$@"
+fi
 # shellcheck source=_bootstrap.sh
 source "$here/_bootstrap.sh"
 

@@ -11,7 +11,7 @@
 #
 # The script runs in the SSH session, not in the Desktop session: it can
 # install and build, but it cannot open a window. To act on the desktop it
-# must start a scheduled task with /it (see set-resolution.ps1).
+# must start a scheduled task with /it (see lib/clicktest/win/Desktop.ps1).
 set -euo pipefail
 
 address="${1:?Usage: run-on-target.sh <user@host> <script.ps1>}"

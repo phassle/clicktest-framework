@@ -107,13 +107,30 @@ The file never names the Target: that still comes only from `--target` or `CLICK
 
 ## The PowerShell engine (not the default yet)
 
-`check` and `run` also exist on a PowerShell engine, `lib/clicktest/win/`, selected with `CLICKTEST_ENGINE=ps`. With the variable unset, `clicktest` uses the bash engine described above.
+`check`, `run`, `restore` and `explore` also exist on a PowerShell engine, `lib/clicktest/win/`, selected with `CLICKTEST_ENGINE=ps`. With the variable unset, `clicktest` uses the bash engine described above, and the click-test skill's explore scripts work as before.
 
 ```bash
 CLICKTEST_ENGINE=ps ./clicktest run --target ssh://agent@vm-appqapoc-01
 ```
 
 The same engine runs in both modes: `local` runs it in the checkout, `ssh://` sends it to the Target inside the pushed commit. It keeps the exit codes, the Evidence layout, `--timeout` and `--wait`. It differs in four ways: it takes the lock in `local` mode too, it runs the Readiness check in both modes, the build has a time limit in both modes, and a timeout keeps what the tests wrote so far.
+
+`restore` on the engine does not try `tscon`, which never reconnects a session over SSH. When the Target is not ready, it reboots it and waits for it to come back ready: first for SSH to go away, then for the Readiness check to pass, up to `--wait` minutes (10 by default). Ready in time is exit 0; otherwise exit 3 with the reasons. A ready Target is left alone, and a live lock still refuses with exit 6 unless `--force`.
+
+`explore` is what the skill's explore scripts do, as one subcommand. With `CLICKTEST_ENGINE=ps` those scripts hand over to it:
+
+```bash
+CLICKTEST_ENGINE=ps ./clicktest explore start --target ssh://agent@vm-appqapoc-01 \
+  --database fixtures/front-desk/front-desk.db --today 2026-01-15
+CLICKTEST_ENGINE=ps ./clicktest explore screenshot            # explore-screenshot.png
+CLICKTEST_ENGINE=ps ./clicktest explore tree                  # explore-tree.txt
+CLICKTEST_ENGINE=ps ./clicktest explore act --id SearchTextBox --action type --text ''
+CLICKTEST_ENGINE=ps ./clicktest explore stop
+```
+
+`start` sends the working tree, uncommitted changes included. `act --action type --text ''` clears a field. `stop` takes no options: it stops what `start` recorded. Like the scripts, `explore` takes no lock.
+
+`infra/azure/set-resolution.sh` uses the engine too: it sends it and runs its `set-resolution`.
 
 ## Try it
 

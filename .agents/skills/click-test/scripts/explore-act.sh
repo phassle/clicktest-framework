@@ -3,9 +3,14 @@
 # by explore-app.sh start, found by its AutomationId.
 #
 # Usage: explore-act.sh --id <AutomationId> --action click|type|read [--text <value>]
-# --text is required for the "type" action and cannot be empty.
+# --text is required for the "type" action. With CLICKTEST_ENGINE=ps,
+# --text '' clears the field.
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# With CLICKTEST_ENGINE=ps the Run command's PowerShell engine does it.
+if [[ "${CLICKTEST_ENGINE:-}" == "ps" ]]; then
+  exec "$here/../../../../clicktest" explore act "$@"
+fi
 # shellcheck source=_bootstrap.sh
 source "$here/_bootstrap.sh"
 

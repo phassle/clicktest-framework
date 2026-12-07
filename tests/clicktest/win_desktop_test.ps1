@@ -62,4 +62,30 @@ try {
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 }
 
+# --- A function run in the Desktop session, as explore and set-resolution use
+$work = New-TestFolder
+try {
+    $script = Join-Path $work 'helpers.ps1'
+    Set-Content -LiteralPath $script -Value @(
+        'function Get-Greeting { param([string] $Name) "hello $Name" }',
+        'function Get-Failure { throw ''the window is gone'' }'
+    )
+    $result = Invoke-InDesktopSession -WorkDir $work -Name 'greet' -Script $script -Function 'Get-Greeting' -Arguments @{ Name = 'desk' } -Route 'Direct'
+    Assert-True $result.Ok 'a function that returns is Ok'
+    Assert-Eq 'hello desk' $result.Output 'its output comes back'
+
+    $result = Invoke-InDesktopSession -WorkDir $work -Name 'fail' -Script $script -Function 'Get-Failure' -Arguments @{} -Route 'Direct'
+    Assert-True (-not $result.Ok) 'a function that throws is not Ok'
+    Assert-Eq 'the window is gone' $result.Output 'the error message comes back'
+
+    $result = Invoke-InDesktopSession -WorkDir $work -Name 'greet' -Script $script -Function 'Get-Failure' -Arguments @{} -Route 'Direct'
+    Assert-True (-not $result.Ok) 'a step run again under the same name reports its own result, not the last one'
+} finally {
+    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+Assert-True (Test-DisplayResult -Text 'before=1024x768 after=1280x1024 code=0' -Width 1280 -Height 1024) 'the size changed as asked'
+Assert-True (-not (Test-DisplayResult -Text 'before=1024x768 after=1024x768 code=-2' -Width 1280 -Height 1024)) 'a refused change is a failure'
+Assert-True (-not (Test-DisplayResult -Text '' -Width 1280 -Height 1024)) 'no result is a failure'
+
 Complete-Tests
