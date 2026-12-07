@@ -162,8 +162,8 @@
       "sourceType": "github"
     },
     "spec-to-scenarios": {
-      "commit": "6c08e8df4de61c0a2f672c2cf6c3a38f9aa76da6",
-      "computedHash": "e0ef3ccf8f25e11b58e71be667528081706c0824b607ddddb2155f687678fb98",
+      "commit": "493bf0ca9505b1574a4355a556923708f0bdd69d",
+      "computedHash": "a836d8410e795f32a5333ccf7326a87c567f682e6c9a4db87005b58d90422aac",
       "skillPath": "skills/other/spec-to-scenarios/SKILL.md",
       "source": "phassle/skills",
       "sourceType": "github"

@@ -618,7 +618,7 @@ Feature: Orders
 ```
 ````
 
-A Scenario names what a user sees in the window, never a database row. The `spec-to-scenarios` skill can draft them from a Spec's acceptance criteria, if you have it; for a desktop app, put the Readiness check and the app's start arguments in place of its Playwright wording by hand ([known limitations](known-limitations.md#the-two-loops)).
+A Scenario names what a user sees in the window, never a database row. The `spec-to-scenarios` skill can draft them from a Spec's acceptance criteria, if you have it; its desktop route asks for the Readiness check and the app's start arguments.
 
 **Expect:** the person approves the Scenario. Tickets for the Spec are its sub-issues, each with a `Covers:` line naming its Scenarios.
 
