@@ -2,7 +2,7 @@
 name: click-test
 description: "Write and run the Click test for a Scenario, against the real running app: explore it first, find or add AutomationIds, follow the page object pattern. Use after a ticket's unit tests are green and its Covers: line names a Scenario, or whenever a Click test needs writing or running."
 metadata:
-  version: 0.2.0
+  version: 0.3.0
 ---
 
 # Click test
@@ -13,14 +13,14 @@ One ordinary NUnit test per Scenario, driving the app's real UI through FlaUI. `
 
 ## 1. Explore the running app first
 
-Never guess an `AutomationId` or a control's behaviour from the source alone. Start the app with the Scenario's own start state and look at it, using the four explore scripts in this skill's `scripts/` folder (each takes `--target <local|ssh://user@host[:port]>`, falling back to `CLICKTEST_TARGET`, the same as `clicktest`):
+Never guess an `AutomationId` or a control's behaviour from the source alone. Start the app with the Scenario's own start state and look at it with `./clicktest explore`, from the repo root. `start` takes `--target <local|ssh://user@host[:port]>`, falling back to `CLICKTEST_TARGET`; the other actions act on the app `start` started.
 
-1. `scripts/explore-app.sh start --database <path> [--today YYYY-MM-DD]` — starts the app with the Scenario's "Given" state (a Scenario's "the front desk app is open on `<date>`" is this: `--database fixtures/front-desk/front-desk.db --today <date>`). `scripts/explore-app.sh stop` ends it; always stop what you start.
-2. `scripts/explore-tree.sh [--out <path>]` — dumps the UI Automation tree (control type, name, `AutomationId`, enabled state, bounds) and prints it. This is where the `AutomationId` values a page object needs come from.
-3. `scripts/explore-screenshot.sh [--out <path>]` — brings back a screenshot of the app window, so you can see what the tree dump describes. Read the image after fetching it.
-4. `scripts/explore-act.sh --id <AutomationId> --action click|type|read [--text <value>]` — try an interaction (type into a box, click a button, read a label or a value) before writing it into a test.
+1. `./clicktest explore start --database <path> [--today YYYY-MM-DD]` starts the app with the Scenario's "Given" state. "The front desk app is open on `<date>`" is `--database fixtures/front-desk/front-desk.db --today <date>`. Over ssh:// it sends your working tree, uncommitted changes included. `./clicktest explore stop` ends it; always stop what you start.
+2. `./clicktest explore tree [--out <path>]` dumps the UI Automation tree (control type, name, `AutomationId`, enabled state, bounds) and prints it. The `AutomationId` values a page object needs come from here.
+3. `./clicktest explore screenshot [--out <path>]` brings back a screenshot of the app window, so you can see what the tree describes. Read the image after fetching it.
+4. `./clicktest explore act --id <AutomationId> --action click|type|read [--text <value>]` tries one interaction before you write it into a test: type into a box, click a button, read a label or a value. `--text ''` clears a field.
 
-These need a real Target: do this live, not by reading the explore scripts' own code. A `Label` with empty text will not appear in `explore-tree.sh`'s dump or be found by `explore-act.sh` at all — if a Scenario's control is missing, check whether its text is genuinely empty right now before concluding the id is missing.
+Do this live, against a real Target. A `Label` with empty text does not appear in the tree and cannot be found by `act`: if a Scenario's control is missing, check whether its text is empty right now before concluding the id is missing.
 
 ## 2. Find or add the `AutomationId`
 
@@ -32,7 +32,7 @@ If the control the Scenario needs has no id yet, add one to the app's own source
 
 One class per window (`FrontDeskWindow` for `FrontDeskForm`). It is the only place that holds that window's `AutomationId` values and calls FlaUI; it offers what a user can do and see, in the user's terms (`SearchFor("Anna")`, not `FindFirstDescendant(...)`). Every method that returns or waits for a result goes through `ClickTestWait` (`tests/FrontDesk.ClickTests/Shared/ClickTestWait.cs`) — never add a wait anywhere else. Act through UI Automation patterns first (`AsButton().Invoke()`, `AsTextBox().Text = ...`); fall back to simulated mouse or keyboard input only when no pattern exists or the Scenario is specifically about the input itself.
 
-**Selecting a row in a grid by content** (ticket #49, confirmed live): a row has no `AutomationId` of its own, so find it by its content (`row.Cells[0].Value == name`, the same way `HasResult` already reads a row), then act on that row's own `AutomationElement` through `.Patterns.Invoke.PatternOrDefault?.Invoke()` — not `.Click()`/`.DoubleClick()`, which simulate a real mouse click at screen coordinates and inherit the same foreground-window fragility ADR 0009 found for `SetForegroundWindow`. The Invoke pattern reaches the cell directly, works whether or not the app's window is on top, and (confirmed against the real Target) both selects the row and moves `DataGridView.CurrentCell` to it — see `FrontDeskWindow.SelectMember` for the worked example.
+**Selecting a row in a grid by content:** a row has no `AutomationId` of its own, so find it by its content (`row.Cells[0].Value == name`, the same way `HasResult` already reads a row), then act on that row's own `AutomationElement` through `.Patterns.Invoke.PatternOrDefault?.Invoke()` — not `.Click()`/`.DoubleClick()`, which simulate a real mouse click at screen coordinates and inherit the same foreground-window fragility ADR 0009 found for `SetForegroundWindow`. The Invoke pattern reaches the cell directly, works whether or not the app's window is on top, and both selects the row and moves `DataGridView.CurrentCell` to it — see `FrontDeskWindow.SelectMember` for the worked example.
 
 ## 4. Write the test
 

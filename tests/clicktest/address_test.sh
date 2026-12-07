@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Unit tests for lib/clicktest/common.sh: address parsing and target resolution.
+# Unit tests for lib/clicktest/client.sh: the Target address and resolving it.
 # Pure bash, no network and no Windows machine needed. Run with:
-#   bash tests/clicktest/common_test.sh
+#   bash tests/clicktest/address_test.sh
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "$here/../.." && pwd)"
-# shellcheck source=../../lib/clicktest/common.sh
-source "$repo_root/lib/clicktest/common.sh"
+# shellcheck source=../../lib/clicktest/client.sh
+source "$repo_root/lib/clicktest/client.sh"
 
 failures=0
 tests_run=0

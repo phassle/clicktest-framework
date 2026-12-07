@@ -16,7 +16,7 @@ function ConvertFrom-ClicktestConfig {
     $config
 }
 
-# CLICKTEST_CONFIG names another file, as in the bash engine.
+# CLICKTEST_CONFIG names another file to read instead.
 function Get-ClicktestConfig {
     param([Parameter(Mandatory = $true)] [string] $SourceDir)
     $path = $env:CLICKTEST_CONFIG

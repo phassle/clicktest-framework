@@ -213,7 +213,7 @@ fi
 
 # --- CLICKTEST_TARGET ---
 
-# The same rule as validate_address in lib/clicktest/common.sh (a test keeps
+# The same rule as validate_address in lib/clicktest/client.sh (a test keeps
 # them in step). Copied, not sourced, so the doctor also runs in a repo that
 # has no Run command yet.
 target="${CLICKTEST_TARGET:-}"

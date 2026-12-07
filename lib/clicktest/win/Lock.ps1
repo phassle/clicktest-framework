@@ -1,6 +1,6 @@
 # The lock that queues runs on one machine: one Desktop session has one mouse.
-# It covers only the test step. The record format is the bash engine's, so
-# both engines queue on the same file. See docs/adr/0007-queue-lock-and-isolation.md.
+# It covers only the test step. The record is four KEY=value lines: the run
+# id, the caller, the start time and the run's timeout. See docs/run-command.md.
 
 # A lock is stale once older than its own timeout plus this grace. An
 # unreadable lock file (empty, or cut short) is stale once its file is this
@@ -121,11 +121,11 @@ function Exit-RunLock {
 
 # Kills the run's process trees (its engine and steps), then ends and
 # deletes its tasks. schtasks /end alone does not reach dotnet and testhost
-# under the task. pid.txt is where a bash engine run keeps its pid.
+# under the task.
 function Stop-StaleRun {
     param([string] $RunsDir, [string] $RunId)
     $runDir = Join-Path $RunsDir $RunId
-    $pidFiles = @(Get-ChildItem -LiteralPath $runDir -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '*.pid' -or $_.Name -eq 'pid.txt' })
+    $pidFiles = @(Get-ChildItem -LiteralPath $runDir -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '*.pid' })
     foreach ($file in $pidFiles) {
         $id = Read-StepPid -PidFile $file.FullName
         if ($id -and $id -ne $PID) { Stop-ProcessTree -Id $id }

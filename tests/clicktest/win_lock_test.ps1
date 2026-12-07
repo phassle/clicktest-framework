@@ -24,7 +24,7 @@ function Invoke-Captured {
 
 # --- The record
 $text = Format-LockRecord -RunId 'r1' -Caller 'me@mac' -StartEpoch 1000 -TimeoutSeconds 600
-Assert-Eq "RUN_ID=r1`nCALLER=me@mac`nSTART_EPOCH=1000`nTIMEOUT_SECONDS=600" $text 'the record has the bash engine format'
+Assert-Eq "RUN_ID=r1`nCALLER=me@mac`nSTART_EPOCH=1000`nTIMEOUT_SECONDS=600" $text 'the record is four KEY=value lines'
 $record = Read-LockRecord -Text $text
 Assert-Eq 'r1' $record.RunId 'reads the run id back'
 Assert-Eq 'me@mac' $record.Caller 'reads the caller back'
