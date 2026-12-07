@@ -1,8 +1,8 @@
 # Test tool candidates: FlaUI, pywinauto and the Appium successors compared
 
-Research for [issue #21](https://github.com/phassle/App-QA-POC/issues/21), serving
-[Slice 1](https://github.com/phassle/App-QA-POC/issues/4). Part of the
-[wayfinder map](https://github.com/phassle/App-QA-POC/issues/19).
+Research for [issue #21](https://github.com/phassle/clicktest-framework/issues/21), serving
+[Slice 1](https://github.com/phassle/clicktest-framework/issues/4). Part of the
+[wayfinder map](https://github.com/phassle/clicktest-framework/issues/19).
 
 ## Question
 

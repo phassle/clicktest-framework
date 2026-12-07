@@ -1,6 +1,6 @@
 # AutomationId conventions, applied to the front desk app
 
-**Context.** [Ticket 31](https://github.com/phassle/App-QA-POC/issues/31) decided the `AutomationId` rules for this repo's apps; the trivial app (ticket 41) was the first to apply them and to build the unit test that enforces them. [Ticket 46](https://github.com/phassle/App-QA-POC/issues/46) is the first ticket to apply those same rules to a second, real window, `FrontDeskForm`.
+**Context.** [Ticket 31](https://github.com/phassle/clicktest-framework/issues/31) decided the `AutomationId` rules for this repo's apps; the trivial app (ticket 41) was the first to apply them and to build the unit test that enforces them. [Ticket 46](https://github.com/phassle/clicktest-framework/issues/46) is the first ticket to apply those same rules to a second, real window, `FrontDeskForm`.
 
 **Decision.** Kept ticket 31's rules as built: the `AutomationId` is the control's `Name` (WinForms gives no separate property); every window, every control a user acts on, and every control that shows data has one; ids are `<Purpose><ControlType>` in PascalCase English, static and unique within their window; rows in a list or grid are found by content, not by id; a fixed caption `Label` is exempt (`Tag = "caption"`). `AutomationIdRuleChecker` (ticket 41, `tests/FrontDesk.UnitTests/AutomationIdRuleChecker.cs`) is lifted into this ticket unchanged and applied to `FrontDeskForm`, per Spec 40's acceptance criterion: "A unit test creates each form and fails on an empty, default or duplicate control name."
 

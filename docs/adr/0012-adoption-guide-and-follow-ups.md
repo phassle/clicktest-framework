@@ -1,11 +1,11 @@
 # Adoption guide's shape, the follow-up issues, and the parked issues' disposition
 
-**Context.** [Ticket #53](https://github.com/phassle/App-QA-POC/issues/53) is the Spec's
+**Context.** [Ticket #53](https://github.com/phassle/clicktest-framework/issues/53) is the Spec's
 build step 7: the adoption guide, the known limitations in one list, follow-up issues for
 what remains, and the four parked issues (#15–#18) updated or closed. The Spec itself
 already settled the guide's shape ("one file, ordered as six steps... A table of choices,
 the known limitations and the follow-up issues come after the steps" — Spec #40,
-"Evidence and records"; [ticket #39](https://github.com/phassle/App-QA-POC/issues/39)),
+"Evidence and records"; [ticket #39](https://github.com/phassle/clicktest-framework/issues/39)),
 so this ADR only records what this ticket itself had to decide: where the guide lives,
 which choices get a link to an existing ADR versus a ticket with no ADR of its own, and
 what happens to each of the five pieces of unfinished business the user named directly
@@ -29,7 +29,7 @@ every Spec-level document in one place instead of splitting them between the roo
 
 **Decision.** Every row in the guide's choices table links to the ADR that holds the
 reason and the rejected options where one exists. The Windows licence is the one choice
-with no ADR of its own (it was decided in [ticket #5](https://github.com/phassle/App-QA-POC/issues/5),
+with no ADR of its own (it was decided in [ticket #5](https://github.com/phassle/clicktest-framework/issues/5),
 before Spec #40, and only ever written up in `docs/research/windows-licence.md` on branch
 `research/windows-licence` and `infra/azure/HUMAN-CHECKLIST.md`); that row links to the
 ticket and the research note instead, matching how the Spec's own "Implementation
@@ -51,15 +51,15 @@ human checklist; a reader who wants the full reasoning already has a direct path
 **Decision**, each per the user's own instruction for this ticket:
 
 - **The mock fixture, not beefcake's real seed** ([ADR 0005](0005-front-desk-data-source-and-ui-framework.md)):
-  a new follow-up issue, [#62](https://github.com/phassle/App-QA-POC/issues/62), rather
+  a new follow-up issue, [#62](https://github.com/phassle/clicktest-framework/issues/62), rather
   than folded into an existing one — no existing issue named this, and it is a concrete,
   scoped piece of work (swap one file, confirm the existing Click tests still pass), not a
   parked question like #15–#18.
-- **No video**: not a new issue. [#16](https://github.com/phassle/App-QA-POC/issues/16)
+- **No video**: not a new issue. [#16](https://github.com/phassle/clicktest-framework/issues/16)
   ("Recorder and review for click tests, like Xcode") already names exactly this, and
   `docs/known-limitations.md` already pointed to it before this ticket. Commented instead,
   to make the link to Spec #40's wrap-up explicit without creating a duplicate.
-- **The live `clicktest restore` proof** ([ticket #44](https://github.com/phassle/App-QA-POC/issues/44)):
+- **The live `clicktest restore` proof** ([ticket #44](https://github.com/phassle/clicktest-framework/issues/44)):
   left open, not marked done anywhere in this ticket's own changes. The ADR
   (`0003-run-over-ssh.md`) and `infra/azure/HUMAN-CHECKLIST-44.md` already carry the exact
   steps and the "pending live proof" table; this ticket adds no claim that it ran.

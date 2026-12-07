@@ -1,6 +1,6 @@
 # Check-in (AC3), and the demo's wrap-up
 
-**Context.** [Ticket #52](https://github.com/phassle/App-QA-POC/issues/52) is the Spec's build
+**Context.** [Ticket #52](https://github.com/phassle/clicktest-framework/issues/52) is the Spec's build
 step 6 finishing touch: AC3 ("Check in a member"), plus the two things the demo is judged on
 (Spec #40, "Done when") -- a second branch with a deliberate bug, red in both loops, left open
 as the example, and written steps that let someone else repeat the whole demo from a Mac.
@@ -91,7 +91,7 @@ at, not just a record of one that used to exist.
 ## Written demo steps
 
 **Decision.** `docs/demo-steps.md`, a new file: the ticket's own "written steps let someone else
-run the demo from start to finish from a Mac" -- distinct from [ticket 53](https://github.com/phassle/App-QA-POC/issues/53)'s
+run the demo from start to finish from a Mac" -- distinct from [ticket 53](https://github.com/phassle/clicktest-framework/issues/53)'s
 adoption guide (which is about adopting this repo's *approach* for a *different* app's own
 Target and CI, Spec 40's "A team that adopts this"). This file only walks through running *this*
 demo, as it already stands, against the already-provisioned Azure Target.

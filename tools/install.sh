@@ -209,14 +209,14 @@ first_install=true
 old_commit="$(record_value source-commit)"
 
 if [[ "$first_install" == true ]]; then
-  echo "Installing the Click test framework from App-QA-POC $source_commit into $repo"
+  echo "Installing the Click test framework from clicktest-framework $source_commit into $repo"
 else
-  echo "Updating the Click test framework in $repo from App-QA-POC ${old_commit:-unknown} to $source_commit"
+  echo "Updating the Click test framework in $repo from clicktest-framework ${old_commit:-unknown} to $source_commit"
 fi
 
 new_record="$stage/record"
 {
-  echo "# Written by App-QA-POC's tools/install.sh: what it installed, so that"
+  echo "# Written by clicktest-framework's tools/install.sh: what it installed, so that"
   echo "# running it again updates the framework and leaves your files alone."
   echo "source-commit $source_commit"
   echo "app-name $app_name"
@@ -297,7 +297,7 @@ fi
 todo=()
 if [[ "$first_install" == true ]]; then
   t="tests/$app_name.ClickTests"
-  todo+=("A Spec: an issue with the Scenarios in one fenced gherkin block, each 'Scenario: AS-<n> <name>' (App-QA-POC docs/tutorial.md, 7.2).")
+  todo+=("A Spec: an issue with the Scenarios in one fenced gherkin block, each 'Scenario: AS-<n> <name>' (clicktest-framework docs/tutorial.md, 7.2).")
   todo+=("$t/MainWindowPage.cs: the AutomationIds the Scenarios need and what a user does there. Explore the running app first: ./clicktest explore start --target <Target> (the click-test skill). Add an AutomationId (a WinForms control's Name) to the app where one is missing.")
   todo+=("$t/${app_name}ClickTests.cs: [Category(\"Spec-<n>\")] with the Spec's number, and one test per Scenario, named AS_<n>_...")
   todo+=("$t/${app_name}ClickTestBase.cs: the start state and arguments, if the app reads a file or needs a fixed date (a start data file is also copied next to the tests by the commented block in $t/$app_name.ClickTests.csproj). Otherwise nothing.")

@@ -99,7 +99,7 @@ infra/azure/setup-agent.sh agent@vm-appqapoc-01   # 3. clone the repos to C:\Sou
 Step 3 ends with `Ready.` when both logins work. Then work in an SSH session on the Target (plain `ssh` or a Herdr pane):
 
 ```sh
-cd /c/Source/phassle/App-QA-POC
+cd /c/Source/phassle/clicktest-framework
 ./clicktest run          # CLICKTEST_TARGET=ssh://agent@localhost is already set
 ```
 

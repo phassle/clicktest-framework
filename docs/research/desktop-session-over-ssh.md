@@ -1,8 +1,8 @@
 # Starting a process in the desktop session over SSH, and recovering from a disconnected RDP session
 
-Research for issue [#22](https://github.com/phassle/App-QA-POC/issues/22), one ticket on the wayfinder map
-[Map: decisions for the click test demo](https://github.com/phassle/App-QA-POC/issues/19). Serves
-[Slice 2](https://github.com/phassle/App-QA-POC/issues/2): the same **Click test** green on the Azure **Target**,
+Research for issue [#22](https://github.com/phassle/clicktest-framework/issues/22), one ticket on the wayfinder map
+[Map: decisions for the click test demo](https://github.com/phassle/clicktest-framework/issues/19). Serves
+[Slice 2](https://github.com/phassle/clicktest-framework/issues/2): the same **Click test** green on the Azure **Target**,
 from a Mac.
 
 All claims below are sourced to a URL. "Verified" means the claim is quoted or closely paraphrased from a
