@@ -29,7 +29,6 @@ What still holds today. Each item says what is missing or unproven, and where to
 
 - **`clicktest explore` takes no lock.** Two agents exploring the same machine at once, or exploring while a run tests, can disturb each other. It has not been tried with two agents at once.
 - **`clicktest explore start` sends the working tree**, uncommitted changes included, unlike `clicktest run --target ssh://...`, which needs a pushed commit. This is on purpose: you explore before there is a commit to push. See [ADR 0009](adr/0009-click-test-pattern-and-explore-scripts.md).
-- **`clicktest explore start` starts the app with the example app's arguments**, `--database <copy of a file> [--today <date>]`. Another app that takes other start arguments cannot be explored with it yet.
 - **`explore` in `local` mode has not been shown on Windows.** It has been shown over `ssh://`.
 - **A WinForms `Label` with empty `Text` is invisible to UI Automation's default search**, even by its own `AutomationId`. A page object that must check that a label is empty should wait on the action that empties it, not on the label. See [ADR 0009](adr/0009-click-test-pattern-and-explore-scripts.md).
 

@@ -6,7 +6,8 @@
 clicktest check   [--target <address>]
 clicktest run     [--target <address>] [--timeout <seconds>] [--wait <minutes>]
 clicktest restore [--target <ssh://...>] [--wait <minutes>] [--force]
-clicktest explore <start|stop|screenshot|tree|act> [options]
+clicktest explore start [--target <address>] [-- <app arguments...>]
+clicktest explore <stop|screenshot|tree|act> [options]
 ```
 
 ## Naming the Target
@@ -93,8 +94,7 @@ A disconnected Remote Desktop session cannot be moved back to the console from a
 `clicktest explore` drives the running app by hand, to find `AutomationId`s before writing a Click test. The `click-test` skill describes how to use it.
 
 ```bash
-./clicktest explore start --target ssh://agent@your-target-host \
-  --database fixtures/front-desk/front-desk.db --today 2026-01-15
+./clicktest explore start --target ssh://agent@your-target-host   # the app gets CLICKTEST_APP_ARGS
 ./clicktest explore screenshot            # writes explore-screenshot.png
 ./clicktest explore tree                  # writes explore-tree.txt
 ./clicktest explore act --id SearchTextBox --action type --text 'Anna'
@@ -102,9 +102,16 @@ A disconnected Remote Desktop session cannot be moved back to the console from a
 ./clicktest explore stop
 ```
 
-- `start` sends the working tree, uncommitted changes included, builds it and launches the app in the Desktop session. It records the session in `.clicktest-explore/state`, so the other actions need no `--target`.
+- `start` sends the working tree, uncommitted changes included, builds it and launches the app in the Desktop session, with the source root as its working directory. It records the session in `.clicktest-explore/state`, so the other actions need no `--target`.
+- The app's arguments: everything after `--`, passed as it is (spaces, quotes and empty arguments survive); without `--`, `CLICKTEST_APP_ARGS` from `clicktest.config`. `--` with nothing after it starts the app with no arguments. For example, the front desk app on another date:
+
+  ```bash
+  ./clicktest explore start -- --database copy:fixtures/front-desk/front-desk.db --today 2026-06-01
+  ```
+
+- `copy:<path>`, an argument that is exactly that, with `<path>` relative to the repo root, becomes the path of a copy of the file made for the session, so the app can write to it without changing the checked-in file. `start` prints `Copy: <path>` and records it in the state file; `stop` removes it. A file that is not there stops `start` with exit 5 before anything is built.
 - `act --action` is `click`, `type` or `read`. `--text ''` clears a field.
-- `stop` closes the app and removes the session's folder.
+- `stop` closes the app and removes the session's folder, copies included.
 - Explore takes no lock: do not explore a Target while a run is using it.
 
 ## Evidence
@@ -135,6 +142,9 @@ What a run builds and tests is named in `clicktest.config`, in the repo root:
 | `CLICKTEST_PROJECT` | the Click test project the test step runs | `tests/FrontDesk.ClickTests/FrontDesk.ClickTests.csproj` |
 | `CLICKTEST_FILTER` | the `dotnet test --filter` | `FullyQualifiedName~FrontDesk.ClickTests` |
 | `CLICKTEST_APP_EXE` | the built app, for `explore start` to launch | `src/FrontDesk/bin/Release/net8.0-windows/FrontDesk.exe` |
+| `CLICKTEST_APP_ARGS` | optional: the arguments `explore start` gives the app when none follow `--` | `--database copy:fixtures/front-desk/front-desk.db --today 2026-01-15` |
+
+In `CLICKTEST_APP_ARGS`, whitespace separates the arguments; double quotes group a value with spaces (`--title "two words"`), and `""` is an empty argument. There is no escape character, so a value cannot hold a double quote: pass such a value after `--` instead.
 
 An environment variable of the same name wins over the file, for one run. `CLICKTEST_CONFIG` names another file to read instead. For example, an app with its Click tests in `tests/Other.ClickTests` (see `docs/tutorial.md`, Part 7):
 

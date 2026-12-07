@@ -2,7 +2,7 @@
 name: click-test
 description: "Write and run the Click test for a Scenario, against the real running app: explore it first, find or add AutomationIds, follow the page object pattern. Use after a ticket's unit tests are green and its Covers: line names a Scenario, or whenever a Click test needs writing or running."
 metadata:
-  version: 0.3.0
+  version: 0.4.0
 ---
 
 # Click test
@@ -15,7 +15,8 @@ One ordinary NUnit test per Scenario, driving the app's real UI through FlaUI. `
 
 Never guess an `AutomationId` or a control's behaviour from the source alone. Start the app with the Scenario's own start state and look at it with `./clicktest explore`, from the repo root. `start` takes `--target <local|ssh://user@host[:port]>`, falling back to `CLICKTEST_TARGET`; the other actions act on the app `start` started.
 
-1. `./clicktest explore start --database <path> [--today YYYY-MM-DD]` starts the app with the Scenario's "Given" state. "The front desk app is open on `<date>`" is `--database fixtures/front-desk/front-desk.db --today <date>`. Over ssh:// it sends your working tree, uncommitted changes included. `./clicktest explore stop` ends it; always stop what you start.
+1. `./clicktest explore start [-- <app arguments...>]` starts the app with the Scenario's "Given" state. With nothing after `--`, the app gets `CLICKTEST_APP_ARGS` from `clicktest.config`: here the front desk app on the fixture, open on 2026-01-15, the Click tests' date. For another start state pass the app's own arguments after `--`, as they are: "The front desk app is open on `<date>`" is `-- --database copy:fixtures/front-desk/front-desk.db --today <date>`. Over ssh:// it sends your working tree, uncommitted changes included. `./clicktest explore stop` ends it; always stop what you start.
+   - An app that writes to a file, as the front desk app writes check-ins to its database, gets `copy:<repo-relative path>`: `start` replaces it with the path of a copy made for the session (it prints `Copy: <path>`), and `stop` removes the copy. The checked-in file is never changed.
 2. `./clicktest explore tree [--out <path>]` dumps the UI Automation tree (control type, name, `AutomationId`, enabled state, bounds) and prints it. The `AutomationId` values a page object needs come from here.
 3. `./clicktest explore screenshot [--out <path>]` brings back a screenshot of the app window, so you can see what the tree describes. Read the image after fetching it.
 4. `./clicktest explore act --id <AutomationId> --action click|type|read [--text <value>]` tries one interaction before you write it into a test: type into a box, click a button, read a label or a value. `--text ''` clears a field.
@@ -36,7 +37,7 @@ One class per window (`FrontDeskWindow` for `FrontDeskForm`). It is the only pla
 
 ## 4. Write the test
 
-Extend `FrontDeskClickTests` (or add a new `[TestFixture][Category("Spec-<n>")]` class alongside it for a different window), with `ClickTestBase` as its base class. One `[Test]` per Scenario:
+Extend `FrontDeskClickTests` (or add a new `[TestFixture][Category("Spec-<n>")]` class alongside it for a different window), with `FrontDeskClickTestBase` (a `ClickTestBase<FrontDeskWindow>`) as its base class. One `[Test]` per Scenario:
 
 - Method name starts with the Scenario id: `AS_7_A_freeze_that_covers_today_shows_as_frozen` for `AS-7`.
 - Body in three parts, marked `// Given`, `// When`, `// Then`, following the Scenario's Given/When/Then lines — no `AutomationId`, no FlaUI call, no wait in the test itself; call the page object instead.
