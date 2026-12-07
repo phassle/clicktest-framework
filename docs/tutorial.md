@@ -192,18 +192,14 @@ find evidence/<run-id> -name '*.png'
 **Who:** agent.
 **Why:** one self-contained HTML page with every Scenario of the Spec, its Given/When/Then, its result and its screenshot: the same page the Outer loop puts in its artifact.
 
-**Do (Git Bash):**
+**Do (Git Bash):** name the Spec on the run, by its issue number. The run writes the page after the tests, with `gh` and `dotnet` on this machine.
 
 ```sh
-run=evidence/<run-id>
-dotnet run --project src/PrComment/PrComment.csproj -- \
-  --repo phassle/App-QA-POC --spec 40 \
-  --click-tests-dir tests/FrontDesk.ClickTests \
-  --trx "$run/test-results.trx" --evidence-dir "$run" --page-only
-start "$run/evidence.html"
+./clicktest run --target local --spec 40
+start evidence/<run-id>/evidence.html
 ```
 
-**Expect:** `Wrote the evidence page: evidence/<run-id>/evidence.html`, and a page that says "12 of 12 Scenarios passed".
+**Expect:** `Evidence page: evidence/<run-id>/evidence.html` just above the last line, and a page that says "12 of 12 Scenarios passed". Without `--spec` the run says `No evidence page: no Spec given.` and keeps its exit code.
 
 That is Way A. Continue with Part 2 for pull requests.
 
@@ -469,7 +465,7 @@ git push
 ./clicktest run
 ```
 
-**Expect:** `Evidence: evidence/<run-id>` and exit 0. Check the screenshots (1.5) and make the evidence page (1.6) the same way.
+**Expect:** `Evidence: evidence/<run-id>` and exit 0. Check the screenshots (1.5). Pass `--spec 40` for the evidence page (1.6), written on your machine.
 
 - **Exit 3:** the Target is not ready or not reachable: Part 4.
 - **Exit 6:** another run held the Target for longer than `--wait` minutes. While it waits, a run names the holder every 30 seconds. Wait and run again, or give a longer `--wait`.
@@ -876,7 +872,7 @@ CLICKTEST_FILTER='FullyQualifiedName~Other.ClickTests' \
 **Who:** agent.
 **Why:** the hosted runner has no access to their repo or their packages, and no Build Tools. Do the Outer loop's steps from your machine instead, with the same tool, from the Inner loop run:
 
-1. The evidence page, as in 1.6, with `--spec <n>` and `--click-tests-dir tests/Other.ClickTests`.
+1. The evidence page, as in 1.6: `--spec <n>` on the run. The Click test folder comes from `CLICKTEST_PROJECT`.
 2. Optionally, the pull request comment: push the screenshots to a parentless branch of their own, then run `PrComment` without `--page-only`, with `--pr <n>` and `--screenshot-base-url https://github.com/<owner>/<repo>/blob/<commit>`. Delete that branch by hand when the pull request closes.
 
 ---

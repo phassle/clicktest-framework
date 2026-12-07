@@ -4,7 +4,7 @@
 
 ```
 clicktest check   [--target <address>]
-clicktest run     [--target <address>] [--timeout <seconds>] [--wait <minutes>]
+clicktest run     [--target <address>] [--timeout <seconds>] [--wait <minutes>] [--spec <n>]
 clicktest restore [--target <ssh://...>] [--wait <minutes>] [--force]
 clicktest explore start [--target <address>] [-- <app arguments...>]
 clicktest explore <stop|screenshot|tree|act> [options]
@@ -41,7 +41,9 @@ Both modes run the same engine (`lib/clicktest/win/`), the same steps, the same 
 3. Take the lock (see "The queue").
 4. Run the Readiness check. It runs after the lock, so it never judges a desktop another run is using.
 5. Test: `dotnet test` on the Click test project, with the filter from `clicktest.config`.
-6. Release the lock, collect the Evidence, print `Evidence: evidence/<run-id>` and exit.
+6. Release the lock and collect the Evidence.
+7. On the caller, with `--spec <n>`: write the evidence page (see "Evidence").
+8. Print `Evidence: evidence/<run-id>` and exit.
 
 `--timeout` (seconds, default 600) bounds the build and the test step separately. A step that runs over is killed with its whole process tree; on the test step a screenshot of the desktop is taken first, and what the tests wrote so far is kept.
 
@@ -130,6 +132,13 @@ evidence/<run-id>/
   <test name>.tree.txt  the UI Automation tree, only when the test failed
   timeout.png           the desktop, only when the test step timed out
   not-ready.txt         why the Target was not ready, only on exit 3
+  evidence.html         the evidence page, only with --spec and a test report
+```
+
+**The evidence page.** `evidence.html` shows each Scenario of the Spec with its Given/When/Then, its result and its screenshot, in one file. `--spec <n>` names the Spec by its issue number. After the run, the caller's side runs `PrComment --spec <n> --page-only` (with `gh` and `dotnet` on the caller) and prints `Evidence page: evidence/<run-id>/evidence.html` above the Evidence line. Without `--spec`, when the run left no test report, or when `gh` or `dotnet` cannot write the page, it prints one line instead, `No evidence page: <why>`, and the exit code stays the one the Click tests gave. The Outer loop passes no `--spec`: its workflow writes the page from the pull request. See [ADR 0014](adr/0014-evidence-page-and-evidence-branch.md).
+
+```bash
+./clicktest run --target ssh://agent@your-target-host --spec 40
 ```
 
 The test project writes the per-test files itself (`tests/FrontDesk.ClickTests/Shared/ClickTestBase.cs`), into the folder named by `CLICKTEST_EVIDENCE_DIR`, which the engine sets. vstest sometimes moves an attachment into its own `<machine>_<id>/In/<guid>/` folder; the engine keeps that folder too, so a screenshot can appear twice.
@@ -166,7 +175,7 @@ The engine is Windows PowerShell 5.1, on the machine that runs the tests, and it
 ```
 clicktest                    the entry: usage, arguments, dispatch (bash)
 clicktest.config             what to build and test
-lib/clicktest/client.sh      the caller's side: Target address, preconditions, send, fetch, reboot-and-wait (bash)
+lib/clicktest/client.sh      the caller's side: Target address, preconditions, send, fetch, evidence page, reboot-and-wait (bash)
 lib/clicktest/win/
   Clicktest.ps1              the engine's entry: one command per call
   Config.ps1                 reads clicktest.config
