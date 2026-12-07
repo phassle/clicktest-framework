@@ -65,6 +65,8 @@ jobs:
       # per Scenario with its Given/When/Then, result and screenshot
       # (embedded), so it is one file inside the artifact. Runs when the
       # Click tests failed too: a red Scenario's screenshot matters most.
+      # A pull request linked to no Spec gets no page and the step stays
+      # green; nothing after it needs the page.
       - name: Write the evidence page
         if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         shell: bash
@@ -160,6 +162,8 @@ jobs:
   # still gets its row; skipped for a fork's pull_request run (out of scope,
   # see docs/adr/0008-pr-comment-per-scenario.md) and for
   # push/workflow_dispatch runs, which have no pull request to comment on.
+  # A pull request linked to no Spec gets a short comment instead (no Spec,
+  # how to link one, the Click test totals) and the job stays green.
   comment:
     needs: [click-test, evidence-branch]
     if: always() && needs.click-test.result != 'skipped' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository

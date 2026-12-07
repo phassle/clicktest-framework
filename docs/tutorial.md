@@ -178,6 +178,7 @@ flowchart LR
 - The job that runs the pull request's code gets no write permission. Only the job that copies PNG files out of the artifact may push, and it only pushes the screenshots ([ADR 0014](adr/0014-evidence-page-and-evidence-branch.md)).
 - Each push replaces the previous screenshots, so nothing piles up.
 - The workflow finds the Spec through the issues the pull request closes or mentions (`#<n>` in its title or body): a mentioned issue's parent, or the issue itself if it holds a fenced `gherkin` block.
+- A pull request linked to no Spec (docs, cleanup, infra) stays green: it gets no evidence page, and its comment says no Spec is linked, how to link one, and the Click test totals.
 
 **Do:**
 
@@ -606,6 +607,7 @@ CLICKTEST_FILTER='FullyQualifiedName~Other.ClickTests' \
 | `MSB3822` / `MSB3823` | `dotnet build` and `.resx` files with images | Visual Studio Build Tools (7.2) |
 | `MSB3325` | password-protected strong-name key | `/p:SignAssembly=false` (7.2) |
 | Small, hard-to-read screenshots | the VM's 1024x768 desktop | `infra/azure/set-resolution.sh` (4.2) |
+| The comment says "No Spec is linked to this pull request" | none of the issues the pull request closes or mentions is a Spec or one of its tickets (before 2026-12-07 this failed both jobs with "Could not find a Spec") | mention the Spec or one of its tickets as `#<n>` in the pull request's title or body, then push again |
 | `dotnet run` fails on a Mac with only .NET 10 | the tools target .NET 8 | `DOTNET_ROLL_FORWARD=Major` in front |
 
 More, with the reasons: `learnings/2026-12-06-agent-on-the-target.md`, `docs/known-limitations.md`, and the ADRs in `docs/adr/`.
