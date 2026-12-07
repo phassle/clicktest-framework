@@ -177,7 +177,7 @@ run_doctor
 assert_eq "0" "$status" "the doctor still exits 0 with nothing installed"
 assert_contains "$out" "MISS git" "reports git missing"
 assert_contains "$out" "brew install git" "the git fix is the brew command on a Mac"
-assert_contains "$out" "brew install --cask dotnet-sdk" "the dotnet fix is the brew command on a Mac"
+assert_contains "$out" "brew install --cask dotnet-sdk@8" "the dotnet fix is the brew command on a Mac"
 assert_contains "$out" "brew install gh" "the gh fix is the brew command on a Mac"
 assert_contains "$out" "brew install azure-cli" "the az fix is the brew command on a Mac"
 assert_contains "$out" "brew install --cask tailscale" "the tailscale fix is the brew command on a Mac"

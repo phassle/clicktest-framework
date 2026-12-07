@@ -42,7 +42,7 @@ SSH_PUBLIC_KEY_FILE="${SSH_PUBLIC_KEY_FILE:-$HOME/.ssh/id_rsa.pub}"
 SHUTDOWN_TIME_UTC="${SHUTDOWN_TIME_UTC:-1800}" # shuts down every evening, 19:00 Swedish winter time
 
 # Windows 11 Enterprise in Azure needs a qualifying per-user licence (see
-# docs/research/windows-licence.md and infra/azure/HUMAN-CHECKLIST.md). Set
+# docs/research/windows-licence.md and docs/tutorial.md, Part 3). Set
 # WINDOWS11_LICENSE_CONFIRMED=true only when a person has confirmed that the
 # licence is held. The default, Windows Server with Desktop Experience, needs
 # none, so no --license-type is passed for it.

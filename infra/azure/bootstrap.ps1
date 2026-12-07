@@ -1,6 +1,6 @@
 # Run on the new Windows machine by create-vm.sh, through az vm run-command.
 # Makes it a Target: a logged-in Desktop session reachable over SSH.
-# infra/azure/HUMAN-CHECKLIST.md lists what a person verifies afterwards.
+# docs/tutorial.md, Part 3, lists what a person verifies afterwards.
 param(
     [Parameter(Mandatory)] [string] $AdminUser,
     [Parameter(Mandatory)] [string] $AdminPassword,

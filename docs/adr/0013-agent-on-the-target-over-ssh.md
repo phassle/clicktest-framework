@@ -1,5 +1,7 @@
 # The coding agent on the Target reaches its Desktop session over SSH to itself
 
+> **2026-12-07:** [ADR 0015](0015-one-powershell-engine.md) makes every run take the lock, `local` too, so "takes no lock" in the first rejected option no longer holds. The decision stands.
+
 **Context.** Until now the Inner loop has needed two machines: the agent on a Mac or a PC, and the Target reached over SSH (ADR 0003). [Issue #67](https://github.com/phassle/App-QA-POC/issues/67) asks whether the agent (Claude Code) can run on the Target itself, writing and testing code on one machine, with the same flow. A shell reached over SSH is outside the Desktop session, so it cannot open the app's window. The agent therefore needs some way into that session.
 
 **Decision.** The agent runs in an SSH session on the Target (a plain `ssh` or a Herdr pane), in a clone under `C:\Source\<owner>\<repo>`. It runs the Click tests with `CLICKTEST_TARGET=ssh://agent@localhost`, so `clicktest` takes its `ssh://` path to the same machine. `infra/azure/setup-agent.sh` sets this up, apart from the two logins (gh and Claude), which a person does.

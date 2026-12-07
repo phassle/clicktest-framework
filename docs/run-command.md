@@ -136,7 +136,7 @@ What a run builds and tests is named in `clicktest.config`, in the repo root:
 | `CLICKTEST_FILTER` | the `dotnet test --filter` | `FullyQualifiedName~FrontDesk.ClickTests` |
 | `CLICKTEST_APP_EXE` | the built app, for `explore start` to launch | `src/FrontDesk/bin/Release/net8.0-windows/FrontDesk.exe` |
 
-An environment variable of the same name wins over the file, for one run. `CLICKTEST_CONFIG` names another file to read instead. For example, an app with its Click tests in `tests/Other.ClickTests` (see `docs/tutorial.md`):
+An environment variable of the same name wins over the file, for one run. `CLICKTEST_CONFIG` names another file to read instead. For example, an app with its Click tests in `tests/Other.ClickTests` (see `docs/tutorial.md`, Part 7):
 
 ```bash
 CLICKTEST_SOLUTION=tests/Other.ClickTests/Other.ClickTests.csproj \
