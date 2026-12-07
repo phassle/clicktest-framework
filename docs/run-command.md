@@ -8,7 +8,7 @@ clicktest run [--target <local|ssh://user@host[:port]>] [--timeout <seconds>] [-
 
 ## Naming the Target
 
-The Target comes from `--target`, falling back to the `CLICKTEST_TARGET` environment variable. The parameter wins when both are set. There is no configuration file, and there is no default: the outer loop workflow always passes `--target local` explicitly.
+The Target comes from `--target`, falling back to the `CLICKTEST_TARGET` environment variable. The parameter wins when both are set. No configuration file names the Target, and there is no default: the outer loop workflow always passes `--target local` explicitly.
 
 ```bash
 export CLICKTEST_TARGET=ssh://agent@your-target-host
@@ -85,15 +85,16 @@ The test project writes the per-test files itself (`tests/FrontDesk.ClickTests/S
 
 ## Another app's Click tests
 
-By default `clicktest run` builds `FrontDesk.sln` and runs `tests/FrontDesk.ClickTests`. Three environment variables point it at another app's Click tests:
+What `clicktest run` builds and tests is named in `clicktest.config`, in the repo root. In this repo it names the front desk app:
 
-| Variable | What it names | Default |
+| Variable | What it names | In this repo |
 |---|---|---|
 | `CLICKTEST_SOLUTION` | what the build step restores and builds: a `.sln` or one `.csproj` | `FrontDesk.sln` |
 | `CLICKTEST_PROJECT` | the Click test project the test step runs | `tests/FrontDesk.ClickTests/FrontDesk.ClickTests.csproj` |
 | `CLICKTEST_FILTER` | the `dotnet test --filter` | `FullyQualifiedName~FrontDesk.ClickTests` |
+| `CLICKTEST_APP_EXE` | the built app, for the explore scripts to launch | `src/FrontDesk/bin/Release/net8.0-windows/FrontDesk.exe` |
 
-For example, an app built from its own repo on the Target, with its Click tests in `tests/Other.ClickTests` (see `docs/tutorial.md`, Part 7):
+To use the Run command for another app, change those lines. An environment variable of the same name wins over the file, which is handy for a single run. For example, an app with its Click tests in `tests/Other.ClickTests` (see `docs/tutorial.md`, Part 7):
 
 ```bash
 CLICKTEST_SOLUTION=tests/Other.ClickTests/Other.ClickTests.csproj \
@@ -101,6 +102,8 @@ CLICKTEST_PROJECT=tests/Other.ClickTests/Other.ClickTests.csproj \
 CLICKTEST_FILTER='FullyQualifiedName~Other.ClickTests' \
 ./clicktest run --target ssh://agent@vm-appqapoc-01
 ```
+
+The file never names the Target: that still comes only from `--target` or `CLICKTEST_TARGET`.
 
 ## Try it
 

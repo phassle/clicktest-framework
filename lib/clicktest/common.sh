@@ -34,6 +34,22 @@ resolve_target() {
   exit 5
 }
 
+# load_clicktest_config FILE
+# Reads CLICKTEST_<NAME>=value lines from FILE (the repo's clicktest.config)
+# into the environment. A variable that is already set keeps its value, so
+# the caller's environment wins over the file. Other lines are ignored, and
+# so is a missing file.
+load_clicktest_config() {
+  local file="$1" line key
+  [[ -f "$file" ]] || return 0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    [[ "$line" =~ ^(CLICKTEST_[A-Z_]+)=(.*)$ ]] || continue
+    key="${BASH_REMATCH[1]}"
+    [[ -n "${!key:-}" ]] || export "$key=${BASH_REMATCH[2]}"
+  done < "$file"
+}
+
 # --- Shared remote-execution primitives --------------------------------
 # Used by check.sh's run_probe and by run.sh's build/test/evidence steps.
 # Every one of these is the one place that touches ssh/scp/pwsh; nothing

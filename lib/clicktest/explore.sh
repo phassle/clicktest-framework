@@ -18,8 +18,10 @@
 # run_local_build) to already be sourced, and CLICKTEST_LIB_DIR set.
 
 readonly EXPLORE_REMOTE_BASE_DIR='C:/clicktest/explore'
-readonly EXPLORE_SLN_NAME='FrontDesk.sln'
-readonly EXPLORE_EXE_RELATIVE_PATH='src/FrontDesk/bin/Release/net8.0-windows/FrontDesk.exe'
+# The solution to build and the app to launch, from clicktest.config (which
+# run.sh has already loaded).
+readonly EXPLORE_SLN_NAME="$RUN_SLN_NAME"
+readonly EXPLORE_EXE_RELATIVE_PATH="${CLICKTEST_APP_EXE:-}"
 readonly EXPLORE_DB_NAME='explore.db'
 readonly EXPLORE_STATE_DIRNAME='.clicktest-explore'
 readonly EXPLORE_DESKTOP_TASK_TIMEOUT_SECONDS=40

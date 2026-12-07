@@ -218,14 +218,31 @@ assert_contains "$wrapper_rendered" "dotnet test '$RUN_CLICKTESTS_PROJECT'" \
 assert_not_contains "$wrapper_rendered" "dotnet test '$RUN_SLN_NAME'" \
   "run_wrapper.ps1's dotnet test does not target the whole solution"
 
-# --- Another app's Click tests run through the same Run
-# command. CLICKTEST_SOLUTION, CLICKTEST_PROJECT and CLICKTEST_FILTER name
-# what to build and test; unset, the front desk app's stay the default. ---
+# --- What to build and test comes from clicktest.config; an environment
+# variable of the same name wins over the file. ---
 
-assert_eq 'FrontDesk.sln' "$RUN_SLN_NAME" "the build defaults to FrontDesk.sln"
+assert_eq 'FrontDesk.sln' "$RUN_SLN_NAME" "the build takes its solution from clicktest.config"
 assert_eq 'tests/FrontDesk.ClickTests/FrontDesk.ClickTests.csproj' "$RUN_CLICKTESTS_PROJECT" \
-  "the test step defaults to the front desk app's Click test project"
-assert_eq 'FullyQualifiedName~FrontDesk.ClickTests' "$RUN_TEST_FILTER" "the filter defaults to the front desk app's Click tests"
+  "the test step takes its project from clicktest.config"
+assert_eq 'FullyQualifiedName~FrontDesk.ClickTests' "$RUN_TEST_FILTER" "the filter comes from clicktest.config"
+
+config_file="$(mktemp)"
+printf '%s\r\n' '# a comment' 'CLICKTEST_SOLUTION=Other.sln' 'CLICKTEST_FILTER=Name~Other' 'NOT_OURS=1' > "$config_file"
+from_file="$(
+  env -u CLICKTEST_SOLUTION -u CLICKTEST_PROJECT -u CLICKTEST_FILTER CLICKTEST_CONFIG="$config_file" CLICKTEST_FILTER='Name~Env' \
+  bash -c 'source "$1/common.sh"; source "$1/check.sh"; source "$1/run.sh"; echo "$RUN_SLN_NAME|$RUN_CLICKTESTS_PROJECT|$RUN_TEST_FILTER|${NOT_OURS:-unset}"' _ "$CLICKTEST_LIB_DIR"
+)"
+rm -f "$config_file"
+assert_eq 'Other.sln||Name~Env|unset' "$from_file" \
+  "CLICKTEST_CONFIG names another file; the environment wins over it; other lines are ignored"
+
+missing_config="$(
+  env -u CLICKTEST_SOLUTION -u CLICKTEST_PROJECT -u CLICKTEST_FILTER CLICKTEST_CONFIG=/nonexistent CLICKTEST_TARGET=local \
+  bash -c 'source "$1/common.sh"; source "$1/check.sh"; source "$1/run.sh"; cmd_run "" "" ""' _ "$CLICKTEST_LIB_DIR" 2>&1
+  echo "exit=$?"
+)"
+assert_contains "$missing_config" "clicktest.config must name" "a run with nothing to build or test says what is missing"
+assert_contains "$missing_config" "exit=5" "a run with nothing to build or test exits 5"
 
 overridden="$(
   CLICKTEST_SOLUTION='tests/Other.ClickTests/Other.ClickTests.csproj' \

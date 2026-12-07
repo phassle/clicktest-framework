@@ -41,22 +41,16 @@ readonly RUN_REMOTE_BASE_DIR='C:/clicktest/runs'
 # line in its output. build_timed_out (below) checks both.
 readonly RUN_BUILD_TIMEOUT_EXIT_CODE=124
 readonly RUN_BUILD_TIMEOUT_MARKER='CLICKTEST_BUILD_TIMED_OUT'
-# Another app's Click tests run through the same Run command.
-# CLICKTEST_SOLUTION (what the build step restores and builds: a .sln or a
-# single .csproj), CLICKTEST_PROJECT and CLICKTEST_FILTER override these
-# three; unset, the front desk app's are the default.
-readonly RUN_SLN_NAME="${CLICKTEST_SOLUTION:-FrontDesk.sln}"
-readonly RUN_TEST_FILTER="${CLICKTEST_FILTER:-FullyQualifiedName~FrontDesk.ClickTests}"
-# The test step runs this one project directly, not RUN_SLN_NAME (ticket 47,
-# found live): a solution-level `dotnet test` runs every test project in the
-# solution as its own sequential vstest invocation, and every one of them
-# writes to the *same* --logger trx filename in the same --results-directory,
-# so only the last invocation's results survive -- silently, since 0
-# executed/0 failed still exits 0. Naming this one project directly makes
-# that a non-issue: there is only ever one vstest invocation, one TRX. The
-# build step still restores/builds RUN_SLN_NAME, since this project's
-# ProjectReference to FrontDesk needs the solution-wide restore.
-readonly RUN_CLICKTESTS_PROJECT="${CLICKTEST_PROJECT:-tests/FrontDesk.ClickTests/FrontDesk.ClickTests.csproj}"
+# What to build and test comes from the repo's clicktest.config (or from
+# CLICKTEST_CONFIG, a path to another one); an environment variable of the
+# same name wins over the file. The test step runs the one Click test
+# project, not the solution: a solution-level `dotnet test` runs every test
+# project in turn, each writing the same TRX file, so only the last one's
+# results survive.
+load_clicktest_config "${CLICKTEST_CONFIG:-$CLICKTEST_LIB_DIR/../../clicktest.config}"
+readonly RUN_SLN_NAME="${CLICKTEST_SOLUTION:-}"
+readonly RUN_TEST_FILTER="${CLICKTEST_FILTER:-}"
+readonly RUN_CLICKTESTS_PROJECT="${CLICKTEST_PROJECT:-}"
 
 # generate_run_id COMMIT_SHORT_SHA [TIMESTAMP] [RANDOM_SUFFIX]
 # The run id (Spec, "The Run command": "the UTC start time, the short commit
@@ -272,6 +266,11 @@ cmd_run() {
 
   if ! validate_address "$target"; then
     echo "Malformed Target address: '$target'. The address is exactly 'local' or 'ssh://user@host[:port]'." >&2
+    exit 5
+  fi
+
+  if [[ -z "$RUN_SLN_NAME" || -z "$RUN_CLICKTESTS_PROJECT" || -z "$RUN_TEST_FILTER" ]]; then
+    echo "clicktest.config must name CLICKTEST_SOLUTION, CLICKTEST_PROJECT and CLICKTEST_FILTER (or set them in the environment)." >&2
     exit 5
   fi
 

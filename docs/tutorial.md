@@ -568,7 +568,7 @@ Set-Location C:\Source\<owner>\<app>
 ### 7.5 Run them
 
 **Who:** agent.
-**Why:** `clicktest run` builds `FrontDesk.sln` by default. Three variables point it at another project ([docs/run-command.md](run-command.md)). The app itself is not built by `clicktest`: it is already on the Target from 7.2.
+**Why:** `clicktest.config` names what `clicktest run` builds and tests: the front desk app in this repo. Change its lines, or set the same variables for one run as below ([docs/run-command.md](run-command.md)). The app itself is not built by `clicktest`: it is already on the Target from 7.2.
 
 **Do:** commit and push the test repo, then:
 

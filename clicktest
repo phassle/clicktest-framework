@@ -40,7 +40,8 @@ Subcommands:
             --force.
 
 The Target comes from --target, falling back to the CLICKTEST_TARGET
-environment variable. There is no default and no configuration file.
+environment variable. There is no default. What is built and tested is
+named in clicktest.config, beside this script.
 
 --timeout is only used by 'run': the whole-run limit in seconds, 600 (10
 minutes) by default.
