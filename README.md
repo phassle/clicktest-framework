@@ -1,8 +1,8 @@
 # clicktest-framework
 
-A working demo of how an AI coding agent can test a Windows desktop app (.exe) for real: start it, click in it, and see what it showed.
+A framework that lets an AI coding agent test a Windows desktop app (.exe) for real: start it, click in it, and see what it showed. You take it into your own app's repo with one command ([Take it into your own app](#take-it-into-your-own-app)).
 
-The demo takes one feature from a written requirement to a merged pull request. Along the way the agent verifies its own work against the running app, and a reviewer sees the result per requirement.
+This repo also holds a working demo, built with the framework: an example app that goes from a written requirement to a merged pull request. Along the way the agent verifies its own work against the running app, and a reviewer sees the result per requirement.
 
 > **Status, 7 December 2026:** [Spec #40](https://github.com/phassle/clicktest-framework/issues/40) is done: the front desk app goes from a Spec to a green pull request, with both loops working. The Run command is now one PowerShell engine that runs on the Windows machine where the tests run ([#82](https://github.com/phassle/clicktest-framework/issues/82)), and a setup skill walks a person and an agent from nothing to a green run. See [What works today](#what-works-today). To set it all up yourself, follow [`docs/tutorial.md`](docs/tutorial.md).
 
@@ -14,7 +14,7 @@ Teams that maintain Windows desktop apps say AI-assisted coding works poorly for
 flowchart LR
     A["Agent writes code"] --> B{"Can it run<br/>the Windows app?"}
     B -- "No (today)" --> C["It guesses.<br/>A person tests by hand."]
-    B -- "Yes (this demo)" --> D["It runs a Click test<br/>and sees the result."]
+    B -- "Yes (with this)" --> D["It runs a Click test<br/>and sees the result."]
     D --> E["It fixes its own mistakes<br/>before a person looks."]
 ```
 
@@ -284,9 +284,9 @@ It copies the Run command, a Click test project with the shared classes, `clickt
 | `specs/` | The brief `spec-to-scenarios` saved for Spec #40 |
 | `GLOSSARY.md` | The vocabulary |
 
-## What this demo is not
+## What this is not
 
-- Not a finished framework. It has to work for the demo app only.
+- Not a framework proven on many apps. It has been shown on two small ones: the example app here, and one small app in a repo of its own.
 - Not tested against real company apps in this repo: a first try on one is kept outside it.
 - No video of a run. The screenshot and the UI tree dump are the Evidence.
 - The two loops run on different Windows versions (Windows 11 in the Inner loop, Windows Server 2025 in the Outer loop). That risk is accepted and listed in [docs/known-limitations.md](docs/known-limitations.md).
