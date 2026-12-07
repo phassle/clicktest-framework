@@ -176,6 +176,9 @@ function Invoke-Step {
     $Job.PidFile = Join-Path $WorkDir "$Name.pid"
     $Job.ExitFile = Join-Path $WorkDir "$Name.exit"
     $jobFile = Join-Path $WorkDir "$Name.xml"
+    # A step of the same name may have run here before (explore acts many
+    # times): its exit file would end this wait at once.
+    Remove-Item -LiteralPath $Job.ExitFile -Force -ErrorAction SilentlyContinue
     $Job | Export-Clixml -LiteralPath $jobFile
     try {
         if (-not (Start-Runner -JobFile $jobFile -Route $Route -TaskName $TaskName -WorkDir $WorkDir)) {

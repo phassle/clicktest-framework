@@ -77,6 +77,9 @@ try {
     $result = Invoke-InDesktopSession -WorkDir $work -Name 'fail' -Script $script -Function 'Get-Failure' -Arguments @{} -Route 'Direct'
     Assert-True (-not $result.Ok) 'a function that throws is not Ok'
     Assert-Eq 'the window is gone' $result.Output 'the error message comes back'
+
+    $result = Invoke-InDesktopSession -WorkDir $work -Name 'greet' -Script $script -Function 'Get-Failure' -Arguments @{} -Route 'Direct'
+    Assert-True (-not $result.Ok) 'a step run again under the same name reports its own result, not the last one'
 } finally {
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 }
