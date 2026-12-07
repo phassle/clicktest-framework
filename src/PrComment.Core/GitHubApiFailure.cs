@@ -23,7 +23,8 @@ public static class GitHubApiFailure
     /// string <c>"404"</c> (verified live against this repo: <c>gh api
     /// .../issues/{n}/parent</c> for an issue with no parent), or, when
     /// that body cannot be read, <c>gh</c>'s own stderr names <c>(HTTP
-    /// 404)</c>. Any other shape -- a different status (401 bad
+    /// 404)</c> or GraphQL's <c>Could not resolve to a ...</c> (a pull
+    /// request or issue number that does not exist). Any other shape -- a different status (401 bad
     /// credentials, 403 rate limit, 5xx), or no status at all, which is
     /// what a network error's plain-text message gives -- is NOT "not
     /// found": it is a real failure the caller must surface, not swallow.
@@ -35,7 +36,21 @@ public static class GitHubApiFailure
             return status == "404";
         }
 
-        return (stderr ?? string.Empty).Contains("(HTTP 404)", StringComparison.Ordinal);
+        var error = stderr ?? string.Empty;
+        return error.Contains("(HTTP 404)", StringComparison.Ordinal)
+            // gh pr view / gh issue view go through GraphQL, which answers a
+            // missing number with this text instead of an HTTP 404.
+            || error.Contains("GraphQL: Could not resolve to a", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A failed call's message on one line, for stderr: gh's own stderr, or
+    /// its stdout when stderr is empty, with line breaks turned into spaces.
+    /// </summary>
+    public static string OneLine(string? stdout, string? stderr)
+    {
+        var text = string.IsNullOrWhiteSpace(stderr) ? stdout ?? string.Empty : stderr;
+        return string.Join(' ', text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
     }
 
     private static bool TryGetStatus(string? json, out string status)
