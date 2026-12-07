@@ -152,6 +152,21 @@ clicktest_check() {
 
 # --- run ---------------------------------------------------------------------
 
+# clear_previous_evidence EVIDENCE_DIR
+# Removes the earlier runs' folders, so only the coming run's Evidence is
+# there and nobody reads an older run's screenshots by mistake. It removes
+# only folders named like a run id (<UTC time>-<commit or nogit>-<4 chars>),
+# never any other file or folder. Here, not in the engine: in both modes the
+# caller's evidence/ is on this side.
+clear_previous_evidence() {
+  local entry
+  for entry in "$1"/*; do
+    [[ -d "$entry" && ! -L "$entry" ]] || continue
+    [[ "$(basename "$entry")" =~ ^[0-9]{8}T[0-9]{6}Z-([0-9a-f]{4,40}|nogit)-[a-z0-9]{4}$ ]] || continue
+    rm -rf "$entry"
+  done
+}
+
 # clicktest_run TARGET_FLAG TIMEOUT_FLAG WAIT_FLAG
 # local tests this checkout as it is. ssh:// tests the pushed commit, so the
 # Evidence always belongs to a known commit.
@@ -161,6 +176,7 @@ clicktest_run() {
   require_whole_number --timeout "$timeout_flag" seconds
   require_whole_number --wait "$wait_flag" minutes
   if [[ "$target" == "local" ]]; then
+    clear_previous_evidence "$REPO_DIR/evidence"
     engine_local run -SourceDir "$REPO_DIR" -Target local \
       ${timeout_flag:+-Timeout "$timeout_flag"} ${wait_flag:+-Wait "$wait_flag"}
     exit $?
@@ -177,6 +193,7 @@ clicktest_run() {
     exit 5
   fi
 
+  clear_previous_evidence "$REPO_DIR/evidence"
   local run_id
   run_id="$(date -u +%Y%m%dT%H%M%SZ)-$(git -C "$REPO_DIR" rev-parse --short "$commit")-$(random_suffix)"
   local run_dir="$CLICKTEST_RUNS_DIR/$run_id"
