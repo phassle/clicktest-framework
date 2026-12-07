@@ -32,7 +32,7 @@ flowchart LR
 
 **What you get without asking.** One lock per machine, so several agents (or an agent and a person) take turns at its one desktop, in both modes. A waiting run names the holder every 30 seconds and gives up with exit 6 after `--wait` minutes; a lock left by a dead run is taken over. Ctrl-C on an `ssh://` run stops it on the Target. `clicktest restore` reboots a Target whose Desktop session broke, and waits until it is ready again.
 
-**What does not fit every app yet.** `clicktest explore start` starts the app with the example app's arguments (`--database`, `--today`). See [known limitations](known-limitations.md#explore).
+**Exploring your app.** Set its start arguments for `clicktest explore start` in `CLICKTEST_APP_ARGS` in `clicktest.config`. See [the Run command](run-command.md).
 
 ## 3. The Click tests
 

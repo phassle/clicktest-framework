@@ -603,9 +603,10 @@ CLICKTEST_SOLUTION=tests/MyApp.ClickTests/MyApp.ClickTests.csproj
 CLICKTEST_PROJECT=tests/MyApp.ClickTests/MyApp.ClickTests.csproj
 CLICKTEST_FILTER=FullyQualifiedName~MyApp.ClickTests
 CLICKTEST_APP_EXE=src/MyApp/bin/Release/net8.0-windows/MyApp.exe
+CLICKTEST_APP_ARGS=--data copy:fixtures/myapp.db
 ```
 
-`CLICKTEST_APP_EXE` is the Release build of the app, for `clicktest explore`. An environment variable of the same name wins over the file for one run. What each line means: [docs/run-command.md](run-command.md).
+`CLICKTEST_APP_EXE` is the Release build of the app, for `clicktest explore`. `CLICKTEST_APP_ARGS` is what `clicktest explore start` starts it with; leave the line out if your app takes no arguments. An environment variable of the same name wins over the file for one run. What each line means: [docs/run-command.md](run-command.md).
 
 ### 7.3 The Click test project, from nothing
 
@@ -780,7 +781,7 @@ A Scenario names what a user sees in the window, never a database row. The `spec
 
 **Do:** follow the skill. It explores the app with `./clicktest explore` (start, screenshot, tree, act, stop), then runs `./clicktest run`.
 
-`clicktest explore start` starts the app with the example app's arguments, `--database <file> [--today <date>]`. If your app takes other arguments, explore it by hand for now (start it in the Desktop session, take a screenshot, dump its UI Automation tree), as [8.3](#83-look-at-the-app-before-writing-a-scenario) describes.
+`clicktest explore start` starts the app with `CLICKTEST_APP_ARGS` from `clicktest.config`, or with the arguments after `--`: `./clicktest explore start -- <your app's arguments>`. An argument `copy:<path>` gives the app its own copy of a file it writes to, for that session. See [the Run command](run-command.md).
 
 **Expect:** `./clicktest run` exits 0, and the screenshot shows the app in the state the Scenario names (1.5).
 
