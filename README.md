@@ -4,7 +4,7 @@ A working demo of how an AI coding agent can test a Windows desktop app (.exe) f
 
 The demo takes one feature from a written requirement to a merged pull request. Along the way the agent verifies its own work against the running app, and a reviewer sees the result per requirement.
 
-> **Status:** [Spec #40](https://github.com/phassle/App-QA-POC/issues/40) is done: the front desk app goes from a Spec to a green pull request, with both loops working. Later work (the agent on the Target, the evidence page, another app) is listed under [What works today](#what-works-today). To set it all up yourself, follow [`docs/tutorial.md`](docs/tutorial.md).
+> **Status, 7 December 2026:** [Spec #40](https://github.com/phassle/App-QA-POC/issues/40) is done: the front desk app goes from a Spec to a green pull request, with both loops working. The Run command is now one PowerShell engine that runs on the Windows machine where the tests run ([#82](https://github.com/phassle/App-QA-POC/issues/82)), and a setup skill walks a person and an agent from nothing to a green run. See [What works today](#what-works-today). To set it all up yourself, follow [`docs/tutorial.md`](docs/tutorial.md).
 
 ## The problem
 
@@ -77,13 +77,13 @@ flowchart LR
 |---|---|---|
 | Who starts it | The agent, or a developer | GitHub, on every push to a pull request |
 | Where the app runs | The Target, reached over SSH | GitHub's hosted Windows runner |
-| Command | `clicktest run --target ssh://user@host` | `clicktest run --target local` |
-| What is tested | The pushed commit, from a clean working tree | The pull request's commit |
+| Command | `clicktest run --target ssh://user@host`, or `--target local` on your own Windows machine | `clicktest run --target local` |
+| What is tested | Over SSH: the pushed commit, from a clean working tree. Local: the working tree as it is | The pull request's commit |
 | Where the Evidence ends up | `evidence/<run-id>/` in the checkout | A build artifact, linked from the comment |
 
 ## What one run does
 
-This is the Inner loop: one `clicktest run` from a Mac against the Target.
+This is the Inner loop: one `clicktest run` from a Mac against the Target. The Run command's engine is PowerShell and runs on the Target; on the Mac, `clicktest` only sends the commit (the engine is part of it) and copies the Evidence back.
 
 ```mermaid
 sequenceDiagram
@@ -95,47 +95,24 @@ sequenceDiagram
 
     A->>C: clicktest run
     C->>C: Stop if the commit is unpushed or the tree is dirty
-    C->>T: Readiness check
-    T-->>C: Ready, 1024x768
-    C->>T: Fetch the commit and build it
-    C->>T: Start the tests through a scheduled task
+    C->>T: Send the commit (git archive), start the engine
+    T->>T: Build, take the lock, Readiness check
+    T->>T: Start the tests through a scheduled task
     T->>D: The task runs in the Desktop session
     D->>App: Start the app
     D->>App: Click, type, read (UI Automation)
     App-->>D: What the window shows
     D-->>T: Screenshot, test report, exit code
+    T->>T: Release the lock
     T-->>C: Evidence copied back
     C-->>A: Exit code, then "Evidence: evidence/<run-id>"
 ```
 
-**Why the scheduled task?** A command sent over SSH runs in a session with no desktop, so it cannot open a window. The scheduled task is the way into the Desktop session, where the app can show its window and be clicked.
+**Why the scheduled task?** A command sent over SSH runs in a session with no desktop, so it cannot open a window. The scheduled task is the way into the Desktop session, where the app can show its window and be clicked. The engine decides this itself: from an SSH shell it uses the task; on a desktop it is already in (your own Windows machine, GitHub's runner) it runs the tests directly.
 
-### What the exit code tells the agent
+### What the exit code and the Evidence tell the agent
 
-The agent must know whether to fix its code or report the machine. So each kind of failure has its own code.
-
-| Code | Meaning | What the agent does |
-|---|---|---|
-| 0 | Every Click test passed | Continue |
-| 1 | At least one Click test failed | Read the Evidence, fix the code |
-| 2 | The build failed | Fix the code |
-| 3 | The Target is not ready or cannot be reached | Report it. Do not change the code |
-| 4 | Timeout (the build or the test step ran over `--timeout`) | Look at the desktop screenshot (test-step timeout) or the build log (build-step timeout) |
-| 5 | The call is wrong: no Target, bad address, unpushed commit or dirty tree | Fix the call |
-| 6 | The Target is busy | Wait, or report |
-
-### What the Evidence holds
-
-```
-evidence/<run-id>/
-├── test output and exit code
-├── the TRX test report
-└── one folder per Click test
-    ├── screenshot.png      always
-    └── ui-tree.txt         only when the test failed
-```
-
-The folder is gitignored. The run id is the start time, the short commit hash and four random characters, so Evidence always belongs to a known commit.
+The agent must know whether to fix its code or report the machine, so each kind of failure has its own exit code: a failed Click test or a failed build means fix the code; a Target that is not ready or busy means report it, or wait. Every run leaves its Evidence in `evidence/<run-id>/`: the build and test output, the test report, a screenshot per Click test, and a dump of the UI on failure. The run id holds the commit, so the Evidence always belongs to a known commit, and the folder is gitignored. The codes and the layout: [docs/run-command.md](docs/run-command.md).
 
 ## From a Scenario to a Click test
 
@@ -159,7 +136,7 @@ flowchart LR
 
 ## What the reviewer sees
 
-On each pull request, one comment, **Acceptance Scenarios (BDD) for Spec #&lt;n&gt;**, shows the result per Scenario with its screenshot. It is updated on every push. The same Scenarios, each beside its screenshot, are on one page, `evidence.html`, in the run's Evidence artifact ([#69](https://github.com/phassle/App-QA-POC/issues/69)). A pull request linked to no Spec gets a short comment with the Click test totals instead, and no page.
+On each pull request, one comment, **Acceptance Scenarios (BDD) for Spec #&lt;n&gt;**, shows the result per Scenario with its screenshot. It is updated on every push. The same Scenarios, each beside its screenshot, are on one page, `evidence.html`, in the run's Evidence artifact. A pull request linked to no Spec gets a short comment with the Click test totals instead, and no page.
 
 | Scenario | Given / When / Then | Result | Evidence |
 |---|---|---|---|
@@ -189,11 +166,11 @@ sequenceDiagram
     T-->>B: Done
 ```
 
-Each run has its own folder on the Target for its code, build and Evidence, so no agent sees another's work. A run that died stops blocking the Target after a known time.
+Every run takes the lock, also `--target local` on your own machine, so an agent on the Target and one calling it over SSH never collide. Each run has its own folder for its code, build and Evidence, so no agent sees another's work. A run that died stops blocking the Target after a known time, and Ctrl-C on a run over SSH stops it on the Target and releases the lock at once.
 
 ## How an agent finds its way in the app
 
-Before it writes a Click test, the agent looks at the running app with four small scripts. Each does one thing.
+Before it writes a Click test, the agent looks at the running app with `clicktest explore`. Each action does one thing.
 
 ```mermaid
 flowchart LR
@@ -203,81 +180,58 @@ flowchart LR
     S4 --> W["Write the Click test"]
 ```
 
-A `click-test` skill holds these scripts and the rules above. No MCP server is built.
+A `click-test` skill holds these steps and the rules above. No MCP server is built.
 
 ## The demo app
 
 The app under test is a **front desk app** for check-in, built as WinForms on .NET 8 so it feels like the legacy apps teams maintain. It gets three features, in this order:
 
-1. Search for a member by name. **Built** ([#46](https://github.com/phassle/App-QA-POC/issues/46)).
-2. See the member's subscription status. **Built** ([#49](https://github.com/phassle/App-QA-POC/issues/49)).
-3. Check the member in. **Built** ([#52](https://github.com/phassle/App-QA-POC/issues/52)).
+1. Search for a member by name. **Built**.
+2. See the member's subscription status. **Built**.
+3. Check the member in. **Built**.
 
-It reads a checked-in fixture database directly (plain SQL, no ORM; see `fixtures/front-desk/NOTE.md` and [ADR 0005](docs/adr/0005-front-desk-data-source-and-ui-framework.md) for why that fixture is a mock, not beefcake's own seed), and takes `--database <path>` and `--today <YYYY-MM-DD>` so a Click test sees the same data every run.
+It reads a checked-in fixture database directly (plain SQL, no ORM; see `fixtures/front-desk/NOTE.md` and [ADR 0005](docs/adr/0005-front-desk-data-source-and-ui-framework.md) for why that fixture is a hand-built mock), and takes `--database <path>` and `--today <YYYY-MM-DD>` so a Click test sees the same data every run.
 
-A **trivial app** stood in before it: one button that changes a label, used to prove the loops work ([#41](https://github.com/phassle/App-QA-POC/issues/41)). It has been retired now that the front desk app exists.
+A **trivial app** stood in before it: one button that changes a label, used to prove the loops work. It has been retired now that the front desk app exists.
 
 ## What works today
 
-Last updated 6 December 2026.
+Last updated 7 December 2026.
 
-| Step | Ticket | State |
+| What | State | Record |
 |---|---|---|
-| Trivial app with one Click test, green on the hosted runner | [#41](https://github.com/phassle/App-QA-POC/issues/41) | Done, then retired by #46 once the front desk app replaced it |
-| An Azure Target that passes the Readiness check | [#42](https://github.com/phassle/App-QA-POC/issues/42) | Done. `vm-appqapoc-01` passes; its screen is 1280x1024 (`infra/azure/set-resolution.sh`) |
-| `clicktest run` over SSH | [#43](https://github.com/phassle/App-QA-POC/issues/43) | Done. Green from a Mac against the Target |
-| Restore command, and leaving Remote Desktop safely | [#44](https://github.com/phassle/App-QA-POC/issues/44) | Done. Shown live: a disconnected session is restored by a reboot, because `tscon` over SSH does not reconnect it. See [ADR 0003](docs/adr/0003-run-over-ssh.md) |
-| A deliberate bug turns both loops red | [#45](https://github.com/phassle/App-QA-POC/issues/45) | Done. `clicktest run --target local` built; both loops demonstrated red, then green |
-| Front desk app: search for a member | [#46](https://github.com/phassle/App-QA-POC/issues/46) | Done. Four Click tests (AS-1, AS-4, AS-5, AS-6), fixture is a mock (see known limitations) |
-| Pull request comment per Scenario | [#47](https://github.com/phassle/App-QA-POC/issues/47) | Done. See [ADR 0008](docs/adr/0008-pr-comment-per-scenario.md) |
-| Explore scripts and the `click-test` skill | [#48](https://github.com/phassle/App-QA-POC/issues/48) | Done |
-| Subscription status, built by an agent alone | [#49](https://github.com/phassle/App-QA-POC/issues/49) | Done |
-| Several agents on one Target: the queue | [#50](https://github.com/phassle/App-QA-POC/issues/50) | Done. Lock, wait/stale-takeover, per-run-folder cleanup and `restore`'s refusal built; two simultaneous runs (one building while the other tests) demonstrated live, see [ADR 0007](docs/adr/0007-queue-lock-and-isolation.md) |
-| `spec-to-scenarios` fits a desktop Spec | [#51](https://github.com/phassle/App-QA-POC/issues/51) | Done |
-| Check in a member, and the demo steps | [#52](https://github.com/phassle/App-QA-POC/issues/52) | Done. Four Click tests (AS-3, AS-10, AS-11, AS-12), green on the real Target; a second deliberate-bug pull request ([#61](https://github.com/phassle/App-QA-POC/pull/61)) showed the counter-example and is now closed; see [ADR 0011](docs/adr/0011-check-in-and-demo-wrap-up.md) and `docs/demo-steps.md` |
-| Adoption guide and known limitations | [#53](https://github.com/phassle/App-QA-POC/issues/53) | Done. `docs/adoption-guide.md`, the choices table and [ADR 0012](docs/adr/0012-adoption-guide-and-follow-ups.md); follow-ups [#62](https://github.com/phassle/App-QA-POC/issues/62)/[#63](https://github.com/phassle/App-QA-POC/issues/63) opened, parked issues [#15](https://github.com/phassle/App-QA-POC/issues/15)-[#18](https://github.com/phassle/App-QA-POC/issues/18) commented and left open |
-| The coding agent on the Target (discovery) | [#67](https://github.com/phassle/App-QA-POC/issues/67) | Shown live: Claude Code on the Target ran `clicktest run` against `ssh://agent@localhost`, 12 of 12 green. Setup is `infra/azure/setup-agent.sh`; see [ADR 0013](docs/adr/0013-agent-on-the-target-over-ssh.md) |
-| Evidence page per pull request | [#69](https://github.com/phassle/App-QA-POC/issues/69) | Done. `evidence.html` in the artifact, screenshots in the comment from the branch `evidence-pr-<n>`, deleted when the pull request closes; see [ADR 0014](docs/adr/0014-evidence-page-and-evidence-branch.md) |
-| Another app's Click tests through the same Run command | | Done. `CLICKTEST_SOLUTION`, `CLICKTEST_PROJECT` and `CLICKTEST_FILTER` point `clicktest run` at another app's Click tests (`docs/run-command.md`); tried on a real WinForms app built on the Target. Its code, tests and notes are kept outside this repo |
-| The Target picks up Specs by itself | [#68](https://github.com/phassle/App-QA-POC/issues/68) | Parked |
-| Freehand instead of Claude Code, in a container | [#78](https://github.com/phassle/App-QA-POC/issues/78), [#79](https://github.com/phassle/App-QA-POC/issues/79) | Discovery, not started |
+| The front desk app: search, subscription status, check-in | Built, 12 Click tests, one per Scenario of [Spec #40](https://github.com/phassle/App-QA-POC/issues/40) | [ADR 0005](docs/adr/0005-front-desk-data-source-and-ui-framework.md), [ADR 0011](docs/adr/0011-check-in-and-demo-wrap-up.md) |
+| The Inner loop over SSH | Green from a Mac against the Azure Target `vm-appqapoc-01` | [ADR 0003](docs/adr/0003-run-over-ssh.md) |
+| The Outer loop | Green on every pull request, on GitHub's `windows-2025` runner, with `--target local` | [ADR 0001](docs/adr/0001-test-tool-and-hosted-runner.md) |
+| A deliberate bug turns both loops red | Shown, with screenshots that show why | [ADR 0004](docs/adr/0004-flaky-click-test-policy.md), [ADR 0011](docs/adr/0011-check-in-and-demo-wrap-up.md) |
+| The Run command as one PowerShell engine | `check`, `run`, `restore` and `explore` on the Windows machine where the tests run; the caller's bash is a thin client | [#82](https://github.com/phassle/App-QA-POC/issues/82), [ADR 0015](docs/adr/0015-one-powershell-engine.md) |
+| Several agents on one machine | One lock per machine, in both modes; a waiting run names the holder; a stale lock is taken over; Ctrl-C releases it | [ADR 0007](docs/adr/0007-queue-lock-and-isolation.md) |
+| Restore a broken Desktop session | Reboot the Target and wait until it is ready: 51 seconds on `vm-appqapoc-01` | [docs/run-command.md](docs/run-command.md) |
+| The screen size | `infra/azure/set-resolution.sh` sets 1280x1024; it survives a reboot | [infra/azure/README.md](infra/azure/README.md) |
+| Pull request comment and evidence page | One row and one screenshot per Scenario; `evidence.html` in the artifact. A pull request that mentions no Spec gets a plain "no Spec" comment and stays green | [ADR 0008](docs/adr/0008-pr-comment-per-scenario.md), [ADR 0014](docs/adr/0014-evidence-page-and-evidence-branch.md) |
+| Explore and the `click-test` skill | An agent built a feature from the Scenario text alone, with no MCP server | [ADR 0009](docs/adr/0009-click-test-pattern-and-explore-scripts.md), [ADR 0010](docs/adr/0010-mcp-server-verdict-and-subscription-status-build.md) |
+| The coding agent on the Target | Claude Code on the Target ran the Click tests against `ssh://agent@localhost`, 12 of 12 green | [ADR 0013](docs/adr/0013-agent-on-the-target-over-ssh.md) |
+| The setup skill | `setup-clicktest` and its read-only doctor walk a person and an agent from nothing to a green run | [the skill](.agents/skills/setup-clicktest/SKILL.md) |
+| Another app | `clicktest.config` names what is built and tested. Tried on a real WinForms app built on the Target; its code, tests and notes are kept outside this repo. The route for your own app in your own repo is written down but not yet run end to end | [tutorial, Parts 7 and 8](docs/tutorial.md#part-7-your-own-app-in-your-own-repo) |
+| The Target picks up Specs by itself | Parked | [#68](https://github.com/phassle/App-QA-POC/issues/68) |
+| Another agent than Claude Code, in a container | Discovery, not started | [#78](https://github.com/phassle/App-QA-POC/issues/78), [#79](https://github.com/phassle/App-QA-POC/issues/79) |
 
-The order the tickets depend on each other:
-
-```mermaid
-flowchart LR
-    T41["41 Trivial app"] --> T43["43 Run over SSH"]
-    T42["42 Azure Target"] --> T43
-    T42 --> T51["51 spec-to-scenarios"]
-    T43 --> T44["44 Restore"]
-    T41 --> T45["45 Deliberate bug"]
-    T43 --> T45
-    T44 --> T50["50 Queue"]
-    T45 --> T46["46 Front desk: search"]
-    T46 --> T47["47 PR comment"]
-    T46 --> T48["48 Explore scripts + skill"]
-    T47 --> T49["49 Subscription status"]
-    T48 --> T49
-    T49 --> T52["52 Check-in + demo steps"]
-    T50 --> T52
-    T51 --> T52
-    T52 --> T53["53 Adoption guide"]
-```
+What is not proven yet, or not re-checked since the rewrite: [docs/known-limitations.md](docs/known-limitations.md).
 
 ## Try what exists
 
 The full setup, step by step (for a person or an agent), is [`docs/tutorial.md`](docs/tutorial.md): first on your own Windows machine, then with a Target in Azure (from a Mac or a Windows machine), the Outer loop, the agent on the Target, and another app. An agent can walk you through it: the [`setup-clicktest`](.agents/skills/setup-clicktest/SKILL.md) skill.
 
-Check that a Target can run Click tests:
+Check that a Target can run Click tests, your own Windows desktop or one over SSH:
 
 ```bash
-export CLICKTEST_TARGET=ssh://<user>@<host>
-./clicktest check
+./clicktest check --target local
+./clicktest check --target ssh://<user>@<host>
 ```
 
 It prints the screen resolution and `Target is ready.`, or the reasons it is not.
 
-Run the script tests, and the front desk app's logic unit tests, on a Mac:
+Run the script tests (bash, and the engine's PowerShell tests when `pwsh` is installed), and the front desk app's logic unit tests, on a Mac:
 
 ```bash
 bash tests/run.sh
@@ -294,24 +248,30 @@ dotnet test FrontDesk.sln
 
 | Path | What it holds |
 |---|---|
-| `clicktest`, `lib/clicktest/` | The Run command and the Readiness check |
+| `clicktest` | The Run command: a thin bash client for `check`, `run`, `restore` and `explore` |
+| `lib/clicktest/win/` | The engine: PowerShell that runs on the Windows machine where the tests run |
+| `clicktest.config` | What the Run command builds and tests: the front desk app in this repo |
 | `src/FrontDesk/` | The front desk app (thin WinForms forms) |
-| `src/FrontDesk.Core/` | Its logic: the clock, the fixture data reader, member search -- a plain `net8.0` project, so `dotnet test` runs on a Mac |
-| `tests/FrontDesk.Core.Tests/` | Unit tests for that logic (TDD) |
-| `tests/FrontDesk.ClickTests/` | The Click tests, the page objects and the shared base class/wait helper/Evidence capture |
+| `src/FrontDesk.Core/` | Its logic: the clock, the fixture data reader, member search; a plain `net8.0` project, so `dotnet test` runs on a Mac |
+| `src/PrComment/`, `src/PrComment.Core/` | The pull request comment and the evidence page |
+| `tests/FrontDesk.Core.Tests/`, `tests/PrComment.Core.Tests/` | Unit tests for that logic (TDD) |
+| `tests/FrontDesk.ClickTests/` | The Click tests, the page object and the shared base class, wait helper and Evidence capture |
 | `tests/FrontDesk.UnitTests/` | The test that checks every form's controls' `AutomationId` names |
+| `tests/clicktest/`, `tests/azure/`, `tests/fixtures/` | Unit tests for the engine (`win_*_test.ps1`), the scripts and the fixture |
 | `fixtures/front-desk/` | The checked-in fixture database, its build script, and the note on why it is a mock |
-| `tests/clicktest/`, `tests/azure/`, `tests/fixtures/` | Tests for the scripts and the fixture |
 | `.github/workflows/` | The Outer loop |
+| `.agents/skills/click-test/` | How an agent explores the app and writes a Click test |
+| `.agents/skills/setup-clicktest/` | How an agent sets everything up with a person, and its read-only doctor |
 | `infra/azure/` | Scripts that create a Target in Azure, with their own README |
+| `docs/tutorial.md` | The whole setup, step by step, with the expected result of each step |
+| `docs/run-command.md` | The Run command: options, exit codes, the queue, the Evidence |
+| `docs/adoption-guide.md` | What a team takes, changes and decides to bring this to its own app |
+| `docs/known-limitations.md` | What is not proven yet |
 | `docs/adr/` | One record per decision, with the reason and the rejected options |
-| `docs/known-limitations.md` | What the demo does not prove |
 | `docs/research/` | Research notes behind the decisions |
 | `learnings/` | What setting things up taught us, and the traps, so it can be redone |
-| `docs/tutorial.md` | The whole setup, step by step, with the expected result of each step |
-| `docs/adoption-guide.md` | How to set up the same thing for a different app |
+| `specs/` | The brief `spec-to-scenarios` saved for Spec #40 |
 | `GLOSSARY.md` | The vocabulary |
-| `specs/` | Briefs for the Specs |
 
 ## What this demo is not
 
