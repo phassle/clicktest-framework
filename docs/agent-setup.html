@@ -187,7 +187,7 @@ li{margin-bottom:10px}
 TS_AUTHKEY=tskey-auth-... infra/azure/create-vm.sh</code></pre></li>
 <li>A recreated VM has a new host key. Remove the old one, or SSH refuses to connect:
 <pre><code>ssh-keygen -R vm-appqapoc-01</code></pre></li>
-<li>Each day: it shuts down at 18:00 UTC. Start it and check it:
+<li>Each day: it shuts down at 22:00 UTC. Start it and check it:
 <pre><code>infra/azure/start-vm.sh vm-appqapoc-01 --check</code></pre></li>
 <li>Push, then run:
 <pre><code>export CLICKTEST_TARGET=ssh://agent@vm-appqapoc-01

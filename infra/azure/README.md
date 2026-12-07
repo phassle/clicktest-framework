@@ -57,7 +57,7 @@ az vm deallocate --subscription "$SUBSCRIPTION" -g rg-appqapoc -n vm-appqapoc-01
 ```
 
 The machine also auto-shuts down every evening at `SHUTDOWN_TIME_UTC`
-(default 18:00 UTC) if you forget. Starting it again with `az vm start`
+(default 22:00 UTC, [ADR 0017](../../docs/adr/0017-the-target-shuts-down-at-22-utc.md)) if you forget. Starting it again with `az vm start`
 restores the same address and the same installed software; nothing needs
 re-running.
 
