@@ -5,22 +5,25 @@
 #   infra/azure/set-resolution.sh agent@vm-appqapoc-01 1600 900
 #
 # `./clicktest check --target ssh://agent@vm-appqapoc-01` then reports the
-# new size. The work is in set-resolution.ps1, sent as -EncodedCommand (see
-# run-on-target.sh for why).
+# new size. It sends the Run command's PowerShell engine (lib/clicktest/win)
+# to a folder of its own under C:/clicktest/runs, runs its set-resolution
+# there and removes the folder. The engine makes the change in the Desktop
+# session, which an SSH shell cannot reach, and prints before and after.
 set -euo pipefail
 
-here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 address="${1:?Usage: set-resolution.sh <user@host> [width] [height]}"
 address="${address#ssh://}"
 width="${2:-1280}"
 height="${3:-1024}"
 [[ "$width" =~ ^[0-9]+$ && "$height" =~ ^[0-9]+$ ]] || { echo "Width and height must be whole numbers" >&2; exit 5; }
 
-# The script as a script block, called with the size as its arguments.
-wrapped="& { $(cat "$here/set-resolution.ps1")
-} -Width $width -Height $height"
-encoded="$(printf '%s' "$wrapped" | iconv -f UTF-8 -t UTF-16LE | base64 | tr -d '\n')"
+target() { ssh -o BatchMode=yes -o ConnectTimeout=15 "$address" "$@"; }
 
-ssh -o BatchMode=yes -o ConnectTimeout=15 "$address" \
-  "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $encoded" \
-  2> >(grep -v -e '^#< CLIXML' -e '^<Objs' >&2)
+dir="C:/clicktest/runs/set-resolution-$(date -u +%Y%m%dT%H%M%SZ)-$RANDOM"
+target "New-Item -ItemType Directory -Force -Path '$dir' | Out-Null"
+COPYFILE_DISABLE=1 tar -cf - -C "$repo" lib/clicktest/win | target "tar -xf - -C '$dir'"
+status=0
+target "powershell -NoProfile -ExecutionPolicy Bypass -File '$dir/lib/clicktest/win/Clicktest.ps1' set-resolution -Width $width -Height $height -WorkDir '$dir/work'; exit \$LASTEXITCODE" || status=$?
+target "Remove-Item -Recurse -Force '$dir' -ErrorAction SilentlyContinue" || true
+exit "$status"

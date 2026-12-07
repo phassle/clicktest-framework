@@ -31,7 +31,8 @@ function Save-Screenshot {
 }
 
 # Sets the screen size of this session. CDS_UPDATEREGISTRY (1) keeps it for
-# the console session.
+# the console session. Only the width and height fields are set; the sizes
+# come from GetSystemMetrics, as EnumDisplaySettings fails in a task's session.
 function Set-DisplaySize {
     param([int] $Width, [int] $Height)
     Add-Type @'
@@ -46,20 +47,19 @@ public static class ClicktestDisplay {
     [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string dmFormName;
     public short dmLogPixels; public int dmBitsPerPel, dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency;
     public int dmICMMethod, dmICMIntent, dmMediaType, dmDitherType, dmReserved1, dmReserved2, dmPanningWidth, dmPanningHeight; }
-  [DllImport("user32.dll")] public static extern bool EnumDisplaySettings(string d, int m, ref DEVMODE dm);
   [DllImport("user32.dll")] public static extern int ChangeDisplaySettings(ref DEVMODE dm, int f);
+  [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
+  public static string Size() { return GetSystemMetrics(0) + "x" + GetSystemMetrics(1); }
 }
 '@
     $mode = New-Object ClicktestDisplay+DEVMODE
     $mode.dmSize = [Runtime.InteropServices.Marshal]::SizeOf($mode)
-    [void][ClicktestDisplay]::EnumDisplaySettings($null, -1, [ref]$mode)
-    $before = "$($mode.dmPelsWidth)x$($mode.dmPelsHeight)"
+    $before = [ClicktestDisplay]::Size()
     $mode.dmPelsWidth = $Width
     $mode.dmPelsHeight = $Height
     $mode.dmFields = 0x80000 -bor 0x100000
     $code = [ClicktestDisplay]::ChangeDisplaySettings([ref]$mode, 1)
-    [void][ClicktestDisplay]::EnumDisplaySettings($null, -1, [ref]$mode)
-    "before=$before after=$($mode.dmPelsWidth)x$($mode.dmPelsHeight) code=$code"
+    "before=$before after=$([ClicktestDisplay]::Size()) code=$code"
 }
 
 function Test-DisplayResult {
@@ -235,6 +235,24 @@ function Invoke-InDesktopSession {
     if (Test-Path -LiteralPath $log) { $output = "$(Get-Content -LiteralPath $log -Raw)".Trim() }
     if ($step.TimedOut) { $output = "Timed out after ${TimeoutSeconds}s waiting for the Desktop session." }
     [PSCustomObject]@{ Ok = ((-not $step.TimedOut) -and $step.ExitText -eq '0'); TimedOut = $step.TimedOut; Output = $output }
+}
+
+# Sets the Desktop session's screen size and prints before, after and the
+# ChangeDisplaySettings code. Returns 0 when the size is now the one asked for.
+function Invoke-ClicktestSetResolution {
+    param([int] $Width, [int] $Height, [string] $WorkDir = '')
+    if (-not $WorkDir) { $WorkDir = Join-Path ([IO.Path]::GetTempPath()) "clicktest-set-resolution-$PID" }
+    New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
+    try {
+        $result = Invoke-InDesktopSession -WorkDir $WorkDir -Name 'set-resolution' -Script $script:DesktopScript `
+            -Function 'Set-DisplaySize' -Arguments @{ Width = $Width; Height = $Height }
+        Write-Host $result.Output
+        if ($result.Ok -and (Test-DisplayResult -Text $result.Output -Width $Width -Height $Height)) { return 0 }
+        [Console]::Error.WriteLine("The screen size is not ${Width}x${Height}.")
+        return 1
+    } finally {
+        Remove-Item -LiteralPath $WorkDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
 }
 
 if ($RunnerJob) { Invoke-RunnerJob -Path $RunnerJob }
