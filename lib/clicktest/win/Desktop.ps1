@@ -30,8 +30,47 @@ function Save-Screenshot {
     }
 }
 
-# Runs each command in turn, stopping at the first that fails. The exit code
-# is 'none' when a command could not start: no exit code is not a failed test.
+# Sets the screen size of this session. CDS_UPDATEREGISTRY (1) keeps it for
+# the console session.
+function Set-DisplaySize {
+    param([int] $Width, [int] $Height)
+    Add-Type @'
+using System; using System.Runtime.InteropServices;
+public static class ClicktestDisplay {
+  [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Ansi)]
+  public struct DEVMODE {
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string dmDeviceName;
+    public short dmSpecVersion, dmDriverVersion, dmSize, dmDriverExtra; public int dmFields;
+    public int dmPositionX, dmPositionY, dmDisplayOrientation, dmDisplayFixedOutput;
+    public short dmColor, dmDuplex, dmYResolution, dmTTOption, dmCollate;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string dmFormName;
+    public short dmLogPixels; public int dmBitsPerPel, dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency;
+    public int dmICMMethod, dmICMIntent, dmMediaType, dmDitherType, dmReserved1, dmReserved2, dmPanningWidth, dmPanningHeight; }
+  [DllImport("user32.dll")] public static extern bool EnumDisplaySettings(string d, int m, ref DEVMODE dm);
+  [DllImport("user32.dll")] public static extern int ChangeDisplaySettings(ref DEVMODE dm, int f);
+}
+'@
+    $mode = New-Object ClicktestDisplay+DEVMODE
+    $mode.dmSize = [Runtime.InteropServices.Marshal]::SizeOf($mode)
+    [void][ClicktestDisplay]::EnumDisplaySettings($null, -1, [ref]$mode)
+    $before = "$($mode.dmPelsWidth)x$($mode.dmPelsHeight)"
+    $mode.dmPelsWidth = $Width
+    $mode.dmPelsHeight = $Height
+    $mode.dmFields = 0x80000 -bor 0x100000
+    $code = [ClicktestDisplay]::ChangeDisplaySettings([ref]$mode, 1)
+    [void][ClicktestDisplay]::EnumDisplaySettings($null, -1, [ref]$mode)
+    "before=$before after=$($mode.dmPelsWidth)x$($mode.dmPelsHeight) code=$code"
+}
+
+function Test-DisplayResult {
+    param([string] $Text, [int] $Width, [int] $Height)
+    $Text -match "after=${Width}x${Height} code=0"
+}
+
+# Runs one job. Commands run in turn, stopping at the first that fails; the
+# exit code is 'none' when one could not start: no exit code is not a failed
+# test. A Function job dot-sources Script and calls Function with Arguments:
+# exit code 0 with its output in OutputLog, or 1 with the error message.
 function Invoke-RunnerJob {
     param([string] $Path)
     $job = Import-Clixml -LiteralPath $Path
@@ -41,6 +80,14 @@ function Invoke-RunnerJob {
     try {
         if ($job.Screenshot) {
             Save-Screenshot -Path $job.Screenshot
+            $code = 0
+        } elseif ($job.Function) {
+            $code = 1
+            $ErrorActionPreference = 'Stop'
+            . $job.Script
+            $arguments = $job.Arguments
+            $output = & $job.Function @arguments
+            @($output) -join "`n" | Out-File -LiteralPath $job.OutputLog -Encoding utf8 -NoNewline
             $code = 0
         } else {
             foreach ($name in $job.Environment.Keys) { Set-Item -Path "env:$name" -Value $job.Environment[$name] }
@@ -54,9 +101,13 @@ function Invoke-RunnerJob {
             }
         }
     } catch {
-        $code = 'none'
-        if ($job.OutputLog) {
-            "Could not run the step: $($_.Exception.Message)" | Out-File -LiteralPath $job.OutputLog -Append -Encoding utf8
+        if ($job.Function) {
+            $_.Exception.Message | Out-File -LiteralPath $job.OutputLog -Encoding utf8 -NoNewline
+        } else {
+            $code = 'none'
+            if ($job.OutputLog) {
+                "Could not run the step: $($_.Exception.Message)" | Out-File -LiteralPath $job.OutputLog -Append -Encoding utf8
+            }
         }
     }
     # Written aside and renamed, so the caller never reads a half-written file.
@@ -159,6 +210,31 @@ function Invoke-Step {
         if ($Route -eq 'Task') { Remove-DesktopTask -TaskName $TaskName }
         Remove-Item -LiteralPath $Job.PidFile -Force -ErrorAction SilentlyContinue
     }
+}
+
+# Calls Function from Script in the Desktop session, by the route this
+# process's session needs. Returns Ok, TimedOut and Output: the function's
+# output, or its error message.
+function Invoke-InDesktopSession {
+    param(
+        [Parameter(Mandatory = $true)] [string] $WorkDir,
+        [Parameter(Mandatory = $true)] [string] $Name,
+        [Parameter(Mandatory = $true)] [string] $Script,
+        [Parameter(Mandatory = $true)] [string] $Function,
+        [hashtable] $Arguments = @{},
+        [int] $TimeoutSeconds = 40,
+        [string] $TaskName = "clicktest-$Name",
+        [string] $Route = ''
+    )
+    if (-not $Route) { $Route = Get-DesktopRoute -SessionId (Get-Process -Id $PID).SessionId }
+    $log = Join-Path $WorkDir "$Name.out"
+    Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+    $job = @{ Script = $Script; Function = $Function; Arguments = $Arguments; OutputLog = $log }
+    $step = Invoke-Step -WorkDir $WorkDir -Name $Name -Job $job -TimeoutSeconds $TimeoutSeconds -Route $Route -TaskName $TaskName
+    $output = ''
+    if (Test-Path -LiteralPath $log) { $output = "$(Get-Content -LiteralPath $log -Raw)".Trim() }
+    if ($step.TimedOut) { $output = "Timed out after ${TimeoutSeconds}s waiting for the Desktop session." }
+    [PSCustomObject]@{ Ok = ((-not $step.TimedOut) -and $step.ExitText -eq '0'); TimedOut = $step.TimedOut; Output = $output }
 }
 
 if ($RunnerJob) { Invoke-RunnerJob -Path $RunnerJob }
