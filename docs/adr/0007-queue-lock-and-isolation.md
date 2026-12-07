@@ -1,5 +1,7 @@
 # Queue/lock and isolation across several agents on one Target
 
+> **2026-12-07:** [ADR 0015](0015-one-powershell-engine.md) replaces "`ssh://` mode only": every run takes the lock, `local` too, and the PowerShell engine takes it. The lock record, the stale takeover and the per-run folders stay.
+
 **Context.** Spec issue #40 ("Several agents on one Target") and ticket #33's decision require
 `clicktest run` (`ssh://` mode) to let two agents point at the same Target at once without
 disturbing each other's Click test, even though a Desktop session has one mouse and one keyboard

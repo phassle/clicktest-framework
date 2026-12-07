@@ -1,5 +1,7 @@
 # Run command over SSH: scheduled task as the start mechanism, git archive as the fetch
 
+> **2026-12-07:** [ADR 0015](0015-one-powershell-engine.md) replaces how the steps are sent (a PowerShell template per step, and a separate bash path for `local`) and restore's move to the console: restore is now check, reboot, wait. The scheduled task into the Desktop session and `git archive` stay.
+
 **Context.** `clicktest run` (ticket #43) needs to build a caller's commit on the Windows
 Target and run the Click test inside its Desktop session, from a plain SSH command. Two
 open points from the Spec's build order could only be settled by building this: whether a

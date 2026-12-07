@@ -1,100 +1,142 @@
 # The Run command
 
-`clicktest run` is the one command that builds the code and runs the Click tests, in both loops (Spec #40, "The Run command"; decided in [ticket #27](https://github.com/phassle/App-QA-POC/issues/27); built in [ticket #43](https://github.com/phassle/App-QA-POC/issues/43) for `ssh://` mode, [ticket #45](https://github.com/phassle/App-QA-POC/issues/45) for `local` mode, and [ticket #50](https://github.com/phassle/App-QA-POC/issues/50) for the queue/lock across several agents on one Target).
+`clicktest` builds the code and runs the Click tests on a Target, in both loops. It has four subcommands:
 
 ```
-clicktest run [--target <local|ssh://user@host[:port]>] [--timeout <seconds>] [--wait <minutes>]
+clicktest check   [--target <address>]
+clicktest run     [--target <address>] [--timeout <seconds>] [--wait <minutes>]
+clicktest restore [--target <ssh://...>] [--wait <minutes>] [--force]
+clicktest explore <start|stop|screenshot|tree|act> [options]
 ```
 
 ## Naming the Target
 
-The Target comes from `--target`, falling back to the `CLICKTEST_TARGET` environment variable. The parameter wins when both are set. No configuration file names the Target, and there is no default: the outer loop workflow always passes `--target local` explicitly.
+The Target is `local` or `ssh://user@host[:port]`. It comes from `--target`, else from the `CLICKTEST_TARGET` environment variable; the flag wins when both are set. There is no default and no file names it: the outer loop workflow passes `--target local`.
 
 ```bash
 export CLICKTEST_TARGET=ssh://agent@your-target-host
-clicktest run
+./clicktest run
 ```
 
 ## The two modes
 
 | | `local` | `ssh://user@host[:port]` |
 |---|---|---|
-| Code that is tested | The caller's checkout as it is, uncommitted changes included | The caller's current commit, fetched on the Target |
-| Preconditions | None | The commit must be pushed, the working tree must be clean |
-| Desktop session | The caller is already in one, so no scheduled task | Reached through a scheduled task created for the run |
-| How the build and test run | Directly: `dotnet restore`/`dotnet build`/`dotnet test` in the caller's own checkout | Over SSH: the commit is sent with `git archive`, built over a plain SSH command, then tested through the scheduled task (see [ADR 0003](adr/0003-run-over-ssh.md)) |
-| Evidence | Written straight to `evidence/<run-id>/` | Written to a per-run folder on the Target, then copied back to `evidence/<run-id>/` |
+| Code that is tested | The checkout as it is, uncommitted changes included | The current commit, sent with `git archive` |
+| Preconditions | A Windows machine with .NET and git, logged in to a desktop | The commit is pushed and the working tree is clean |
+| Where the engine runs | In the checkout, on this machine | Inside the sent commit, on the Target |
+| Evidence | Written to `evidence/<run-id>/` | Written on the Target, copied back to `evidence/<run-id>/`, then the run's folder there is removed |
 
-Both modes run the same test files, the same test filter (only the Click tests; the unit tests need no Desktop session and are not part of this seam — see the Spec's "Testing Decisions"), and leave Evidence in the same shape, so a reviewer reading the Evidence from a pull request (outer loop, `local`) cannot tell it apart from a developer's own run (inner loop, `ssh://`).
+Both modes run the same engine (`lib/clicktest/win/`), the same steps, the same test filter, and leave the same Evidence. A reviewer cannot tell a pull request's run (outer loop, `local`) from a developer's run (inner loop, `ssh://`).
 
-`local` mode is for a Windows machine only: the caller must already be on the Target, in a Desktop session, with .NET and git installed. It is what the outer loop workflow uses on GitHub's hosted Windows runner, and what a developer on a Windows PC uses to test their own machine.
+**The engine decides how to reach the Desktop session.** It looks at its own Windows session. Session 0 is an SSH session with no desktop, so the test step runs through a scheduled task (`clicktest-<run-id>`) that runs in the logged-in user's desktop. Any other session is a desktop already, so the test step runs directly. The build needs no desktop and always runs directly.
 
-## What it returns
+**Every run takes the lock, `local` too.** A Desktop session has one mouse and one keyboard focus.
 
-| Exit code | Meaning |
+## The steps of a run
+
+1. Remove run folders older than 24 hours (never the current run's, never the lock holder's).
+2. Build: `dotnet restore` and `dotnet build --configuration Release`. No lock is held, so it can overlap another run's tests.
+3. Take the lock (see "The queue").
+4. Run the Readiness check. It runs after the lock, so it never judges a desktop another run is using.
+5. Test: `dotnet test` on the Click test project, with the filter from `clicktest.config`.
+6. Release the lock, collect the Evidence, print `Evidence: evidence/<run-id>` and exit.
+
+`--timeout` (seconds, default 600) bounds the build and the test step separately. A step that runs over is killed with its whole process tree; on the test step a screenshot of the desktop is taken first, and what the tests wrote so far is kept.
+
+## Exit codes
+
+| Code | Meaning |
 |---|---|
 | 0 | Every Click test passed |
 | 1 | At least one Click test failed |
 | 2 | The build failed |
-| 3 | The Target is not ready or cannot be reached (`ssh://` mode only; `local` mode has no probe of its own to fail) |
-| 4 | Timeout -- the test step, or (`ssh://` only) the build step |
-| 5 | The call is wrong: no Target given, a malformed address, a malformed `--timeout` or `--wait`, or (`ssh://` only) an unpushed commit or a dirty working tree |
-| 6 | The Target is busy (`ssh://` only): another run holds the lock and this one gave up waiting |
+| 3 | The Target is not ready or cannot be reached, or a step ended without an exit code |
+| 4 | Timeout: the build or the test step ran over `--timeout` |
+| 5 | A wrong call: no Target, a malformed address, `--timeout` or `--wait`, a missing `clicktest.config` value, or (`ssh://`) an unpushed commit or a dirty working tree |
+| 6 | The Target is busy: another run held the lock for longer than `--wait` |
 
-The last line of output is always `Evidence: evidence/<run-id>`, for every exit code except 5 (no run started). `--timeout` overrides the 10-minute default, in seconds, and bounds the build step and the test step independently (`ssh://` mode: a build that runs over it is killed the same way a stuck test is, see "The queue" below). `--wait` overrides how long a run waits for a busy Target before giving up with exit 6, in minutes (default 15; `ssh://` mode only, ignored in `local` mode).
+The last line of a run is `Evidence: evidence/<run-id>`, for every exit code but 5. When a run is not ready, `not-ready.txt` in the Evidence says why and what to do.
 
-## The queue (`ssh://` mode only; ticket #50)
+## The queue
 
-Two agents can point `clicktest run` at the same Target at once: a Desktop session has one mouse and one keyboard focus, so only the test step is serialized, not the whole run.
+Several agents can point `clicktest run` at one Target. Only the test step is serialized.
 
-- **The lock covers only the test step.** Fetching the commit and building it happen first, with no lock held, so they can overlap another run's test step -- see [ADR 0007](adr/0007-queue-lock-and-isolation.md) for what was measured live. The lock is acquired right after the build succeeds, held until the test step ends, then released; the Readiness check runs *after* the lock is taken, so a check never judges a desktop another run is using.
-- **A run that finds the lock held waits for it**, printing who holds it (`user@host`, when they started) as soon as it starts waiting, and again every 30 seconds. It gives up after 15 minutes by default (exit 6); `--wait <minutes>` overrides that.
-- **A stale lock is taken over.** A lock older than its own recorded timeout plus two minutes is treated as a dead run: the waiting run ends that run's scheduled task and processes, takes the lock, and proceeds.
-- **Each run gets its own folder** on the Target (`C:/clicktest/runs/<run-id>`), so two runs never collide on files, even while overlapping. At the start of every run, folders older than 24 hours are deleted, except whoever currently holds the lock (if anyone) -- so an old run is cleaned up without ever deleting a run still in progress.
-- **`clicktest restore --target <target>` refuses while a lock is held**, naming the holder, rather than risking a reboot or session move out from under a run in progress. `--force` overrides it.
+- **The lock** is the file `C:/clicktest/lock.txt`. It records the run id, the caller (`user@host`), the start time and the run's timeout.
+- **A run that finds it held waits**, and names the holder when it starts waiting and every 30 seconds. It gives up after `--wait` minutes (default 15) with exit 6.
+- **A stale lock is taken over.** A lock older than its own timeout plus two minutes belongs to a dead run: the waiting run ends that run's scheduled task and processes, and takes the lock.
+- **Each run has its own folder**, `C:/clicktest/runs/<run-id>`, so overlapping runs never share files.
+- **Ctrl-C on the caller** ends the run on the Target too, and releases its lock.
 
 ## The Restore command
 
-`clicktest restore --target <ssh://user@host[:port]>` moves a disconnected Remote Desktop session back onto the console, re-runs the Readiness check, and reboots the Target only if it still fails ([ticket #26](https://github.com/phassle/App-QA-POC/issues/26); built in [ticket #44](https://github.com/phassle/App-QA-POC/issues/44)). `--force` overrides the queue refusal below; an agent should never pass it on its own.
+`clicktest restore --target ssh://user@host` makes a Target ready again:
 
-| Exit code | Meaning |
+1. Run the Readiness check. A ready Target is left alone (exit 0).
+2. If a live lock is held, refuse with exit 6, naming the holder. `--force` overrides this; an agent should never pass it on its own.
+3. Reboot the Target. Auto-logon brings the Desktop session back.
+4. Wait for SSH to go away (at most 2 minutes), then run the Readiness check every 15 seconds until it passes, up to `--wait` minutes (default 10).
+
+On the Azure Target, a reboot took 51 seconds from the command to a passing Readiness check, and the screen resolution survived it.
+
+| Code | Meaning |
 |---|---|
-| 0 | The Target is now ready (it was already ready, or moving the session to the console fixed it) |
-| 3 | The Target could not be reached, or is still not ready after a reboot was issued (the reboot drops the SSH connection, so readiness cannot be confirmed synchronously -- run `clicktest check` again once the Target is back) |
-| 5 | The call itself is wrong: a malformed address, or `--target local` (a local session has no Remote Desktop session to restore) |
-| 6 | The Target is busy: a live lock is held and `--force` was not given |
+| 0 | The Target is ready (it was already, or it is after the reboot) |
+| 3 | The Target cannot be reached, or is still not ready after `--wait` minutes; the reasons are printed |
+| 5 | A wrong call: a malformed address, or `--target local` (a reboot of the machine you are on) |
+| 6 | The Target is busy and `--force` was not given |
+
+A disconnected Remote Desktop session cannot be moved back to the console from an SSH shell; a reboot with auto-logon is the one fix that works, so restore does nothing else.
+
+## Explore
+
+`clicktest explore` drives the running app by hand, to find `AutomationId`s before writing a Click test. The `click-test` skill describes how to use it.
+
+```bash
+./clicktest explore start --target ssh://agent@your-target-host \
+  --database fixtures/front-desk/front-desk.db --today 2026-01-15
+./clicktest explore screenshot            # writes explore-screenshot.png
+./clicktest explore tree                  # writes explore-tree.txt
+./clicktest explore act --id SearchTextBox --action type --text 'Anna'
+./clicktest explore act --id SearchTextBox --action read
+./clicktest explore stop
+```
+
+- `start` sends the working tree, uncommitted changes included, builds it and launches the app in the Desktop session. It records the session in `.clicktest-explore/state`, so the other actions need no `--target`.
+- `act --action` is `click`, `type` or `read`. `--text ''` clears a field.
+- `stop` closes the app and removes the session's folder.
+- Explore takes no lock: do not explore a Target while a run is using it.
 
 ## Evidence
 
-Every run, in both modes, leaves its Evidence in the caller's own checkout under `evidence/<run-id>/`. The folder is gitignored. The run id is the UTC start time, the short commit hash (or `nogit` in `local` mode when the checkout is not a git repository) and four random characters, e.g. `20261202T101500Z-6c57b30-a3f9`.
+Every run leaves its Evidence in the caller's checkout, under `evidence/<run-id>/` (gitignored). The run id is the UTC start time, the short commit hash (`nogit` without git history) and four random characters, for example `20261207T101500Z-6c57b30-a3f9`.
 
 ```
 evidence/<run-id>/
-  build-output.log     the restore/build output
-  output.log           the test output
-  exit-code            "exit-code: <n>", the same number clicktest run exited with
-  test-results.trx     the TRX test report
-  <test name>.png      the app at the end of the test, pass or fail
-  <test name>.tree.txt the UI Automation tree, only when the test failed
-  timeout.png          the desktop, only on a test-step timeout (exit 4; a build-step timeout has no Desktop session to screenshot)
+  build-output.log      the restore and build output
+  output.log            the test output
+  exit-code             "exit-code: <n>", the code the run exited with
+  test-results.trx      the TRX test report
+  <test name>.png       the app at the end of the test, pass or fail
+  <test name>.tree.txt  the UI Automation tree, only when the test failed
+  timeout.png           the desktop, only when the test step timed out
+  not-ready.txt         why the Target was not ready, only on exit 3
 ```
 
-The test project writes the per-test files itself (`tests/FrontDesk.ClickTests/Shared/ClickTestBase.cs`): it learns the folder from the `CLICKTEST_EVIDENCE_DIR` environment variable, which `clicktest run` sets, so the capture is identical in both modes.
+The test project writes the per-test files itself (`tests/FrontDesk.ClickTests/Shared/ClickTestBase.cs`), into the folder named by `CLICKTEST_EVIDENCE_DIR`, which the engine sets. vstest sometimes moves an attachment into its own `<machine>_<id>/In/<guid>/` folder; the engine keeps that folder too, so a screenshot can appear twice.
 
-**In practice, the screenshot and the tree dump can also show up a second time, nested.** vstest's own TRX attachment handling (`TestContext.AddTestAttachment`) sometimes relocates the file it is handed into its own results-directory attachment folder (observed live on the hosted runner while building ticket #45; not always, and not reproduced the same way twice against the Target). `clicktest run` never discards whatever lands there: both modes copy that folder back under `evidence/<run-id>/` as well, so the files named above are always present, sometimes alongside a `<machine-name>_<run-id>/In/<guid>/...` folder holding a second copy of the same screenshot or tree dump. Harmless, just not perfectly flat; see `docs/known-limitations.md`.
+## clicktest.config
 
-## Another app's Click tests
-
-What `clicktest run` builds and tests is named in `clicktest.config`, in the repo root. In this repo it names the front desk app:
+What a run builds and tests is named in `clicktest.config`, in the repo root:
 
 | Variable | What it names | In this repo |
 |---|---|---|
-| `CLICKTEST_SOLUTION` | what the build step restores and builds: a `.sln` or one `.csproj` | `FrontDesk.sln` |
+| `CLICKTEST_SOLUTION` | what the build restores and builds: a `.sln` or one `.csproj` | `FrontDesk.sln` |
 | `CLICKTEST_PROJECT` | the Click test project the test step runs | `tests/FrontDesk.ClickTests/FrontDesk.ClickTests.csproj` |
 | `CLICKTEST_FILTER` | the `dotnet test --filter` | `FullyQualifiedName~FrontDesk.ClickTests` |
-| `CLICKTEST_APP_EXE` | the built app, for the explore scripts to launch | `src/FrontDesk/bin/Release/net8.0-windows/FrontDesk.exe` |
+| `CLICKTEST_APP_EXE` | the built app, for `explore start` to launch | `src/FrontDesk/bin/Release/net8.0-windows/FrontDesk.exe` |
 
-To use the Run command for another app, change those lines. An environment variable of the same name wins over the file, which is handy for a single run. For example, an app with its Click tests in `tests/Other.ClickTests` (see `docs/tutorial.md`, Part 7):
+An environment variable of the same name wins over the file, for one run. `CLICKTEST_CONFIG` names another file to read instead. For example, an app with its Click tests in `tests/Other.ClickTests` (see `docs/tutorial.md`):
 
 ```bash
 CLICKTEST_SOLUTION=tests/Other.ClickTests/Other.ClickTests.csproj \
@@ -103,34 +145,30 @@ CLICKTEST_FILTER='FullyQualifiedName~Other.ClickTests' \
 ./clicktest run --target ssh://agent@vm-appqapoc-01
 ```
 
-The file never names the Target: that still comes only from `--target` or `CLICKTEST_TARGET`.
+The file never names the Target.
 
-## The PowerShell engine (not the default yet)
+## How it is built
 
-`check`, `run`, `restore` and `explore` also exist on a PowerShell engine, `lib/clicktest/win/`, selected with `CLICKTEST_ENGINE=ps`. With the variable unset, `clicktest` uses the bash engine described above, and the click-test skill's explore scripts work as before.
+The engine is Windows PowerShell 5.1, on the machine that runs the tests, and it travels with the commit. The bash side is a thin client: it parses the call, sends the code, starts the engine over SSH (or directly for `local`) and copies the Evidence back. See [ADR 0015](adr/0015-one-powershell-engine.md).
 
-```bash
-CLICKTEST_ENGINE=ps ./clicktest run --target ssh://agent@vm-appqapoc-01
+```
+clicktest                    the entry: usage, arguments, dispatch (bash)
+clicktest.config             what to build and test
+lib/clicktest/client.sh      the caller's side: Target address, preconditions, send, fetch, reboot-and-wait (bash)
+lib/clicktest/win/
+  Clicktest.ps1              the engine's entry: one command per call
+  Config.ps1                 reads clicktest.config
+  Readiness.ps1              the Readiness check
+  Desktop.ps1                runs a step in the Desktop session, with a timeout; screenshots; resolution
+  Lock.ps1                   the queue: lock, wait, stale takeover, old run folders
+  Run.ps1                    the steps of a run, Evidence, exit codes
+  Restore.ps1                restore's check before the reboot
+  Explore.ps1                explore's actions
 ```
 
-The same engine runs in both modes: `local` runs it in the checkout, `ssh://` sends it to the Target inside the pushed commit. It keeps the exit codes, the Evidence layout, `--timeout` and `--wait`. It differs in four ways: it takes the lock in `local` mode too, it runs the Readiness check in both modes, the build has a time limit in both modes, and a timeout keeps what the tests wrote so far.
+`infra/azure/set-resolution.sh` uses the same engine: it sends `lib/clicktest/win/` and runs its `set-resolution`.
 
-`restore` on the engine does not try `tscon`, which never reconnects a session over SSH. When the Target is not ready, it reboots it and waits for it to come back ready: first for SSH to go away, then for the Readiness check to pass, up to `--wait` minutes (10 by default). Ready in time is exit 0; otherwise exit 3 with the reasons. A ready Target is left alone, and a live lock still refuses with exit 6 unless `--force`.
-
-`explore` is what the skill's explore scripts do, as one subcommand. With `CLICKTEST_ENGINE=ps` those scripts hand over to it:
-
-```bash
-CLICKTEST_ENGINE=ps ./clicktest explore start --target ssh://agent@vm-appqapoc-01 \
-  --database fixtures/front-desk/front-desk.db --today 2026-01-15
-CLICKTEST_ENGINE=ps ./clicktest explore screenshot            # explore-screenshot.png
-CLICKTEST_ENGINE=ps ./clicktest explore tree                  # explore-tree.txt
-CLICKTEST_ENGINE=ps ./clicktest explore act --id SearchTextBox --action type --text ''
-CLICKTEST_ENGINE=ps ./clicktest explore stop
-```
-
-`start` sends the working tree, uncommitted changes included. `act --action type --text ''` clears a field. `stop` takes no options: it stops what `start` recorded. Like the scripts, `explore` takes no lock.
-
-`infra/azure/set-resolution.sh` uses the engine too: it sends it and runs its `set-resolution`.
+The unit tests are `tests/clicktest/*_test.sh` (the client, under bash) and `tests/clicktest/win_*_test.ps1` (the engine, under Windows PowerShell 5.1 in the outer loop workflow, and under PowerShell 7 in `tests/run.sh`).
 
 ## Try it
 
@@ -138,10 +176,11 @@ From a Mac, against a Target reachable over SSH:
 
 ```bash
 export CLICKTEST_TARGET=ssh://agent@your-target-host
+./clicktest check
 ./clicktest run
 ```
 
-On a Windows machine, against the checkout you are standing in (what the outer loop workflow also runs):
+On a Windows machine, against the checkout you are in (what the outer loop workflow runs):
 
 ```bash
 ./clicktest run --target local

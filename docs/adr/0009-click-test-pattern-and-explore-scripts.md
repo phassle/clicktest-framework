@@ -1,5 +1,7 @@
 # Click test pattern, and how the explore scripts see and act on the app
 
+> **2026-12-07:** [ADR 0015](0015-one-powershell-engine.md) replaces the four explore scripts with `clicktest explore <start|stop|screenshot|tree|act>`. The Click test pattern stays.
+
 **Context.** [Ticket #48](https://github.com/phassle/App-QA-POC/issues/48) had two jobs: write the four explore scripts an agent uses to find its way in the running app before writing a Click test (Spec #40, "The agent"; [ticket #38](https://github.com/phassle/App-QA-POC/issues/38)), and record the Click test code pattern as an ADR — a page-object pattern [ticket #34](https://github.com/phassle/App-QA-POC/issues/34) decided and [ticket #46](https://github.com/phassle/App-QA-POC/issues/46) already built (`FrontDeskWindow`, `ClickTestBase`, the `AS-1` test) but never wrote up. This ADR covers both: the pattern as built, and what building the explore scripts against the real Target (`vm-appqapoc-01`) showed about driving a WinForms app's UI Automation tree from a script instead of from FlaUI inside a running test process.
 
 ## The Click test pattern (ticket #34, as built by ticket #46)
