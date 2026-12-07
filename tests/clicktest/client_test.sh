@@ -123,7 +123,32 @@ run_clicktest run --target nonsense
 check "a malformed Target is refused before anything runs" [ "$status" -eq 5 ]
 check "no fake was called for it" [ -z "$calls" ]
 
+# --- Each run clears the previous Evidence: only folders named like a run id.
+previous_evidence() {
+  rm -rf "$repo/evidence"
+  mkdir -p "$repo/evidence/20261207T101500Z-6c57b30-a3f9" "$repo/evidence/20261207T101600Z-nogit-zz09" \
+    "$repo/evidence/notes" "$repo/evidence/20261207T101500Z-6c57b30-a3f9x"
+  touch "$repo/evidence/20261207T101500Z-6c57b30-a3f9/output.log" "$repo/evidence/readme.txt" \
+    "$repo/evidence/20261207T101700Z-1234abc-b2c3"
+}
+kept() { [ -e "$repo/evidence/$1" ]; }
+gone() { [ ! -e "$repo/evidence/$1" ]; }
+
+previous_evidence
+run_clicktest run --target local
+check "local run removes an earlier run's folder" gone 20261207T101500Z-6c57b30-a3f9
+check "and one from a checkout without git history (nogit)" gone 20261207T101600Z-nogit-zz09
+check "it keeps a folder whose name is not a run id" kept notes
+check "and one that only starts like a run id" kept 20261207T101500Z-6c57b30-a3f9x
+check "it keeps a file, even one named like a run id" kept 20261207T101700Z-1234abc-b2c3
+check "and any other file" kept readme.txt
+
+previous_evidence
+FAKE_PS_EXIT=5 run_clicktest run --target local --timeout abc
+check "a wrong call clears nothing" kept 20261207T101500Z-6c57b30-a3f9
+
 # --- ssh:// run
+rm -rf "$repo/evidence" && mkdir -p "$repo/evidence/20261207T101500Z-6c57b30-a3f9"
 FAKE_ENGINE_EXIT=1 CLICKTEST_FILTER="it's" run_clicktest run --target ssh://agent@host --timeout 30
 run_id="$(sed -n "s#.*-RunId '\\([^']*\\)'.*#\\1#p" <<< "$calls" | head -1)"
 check "ssh:// run returns the engine's exit code" [ "$status" -eq 1 ]
@@ -138,6 +163,7 @@ check "the Evidence is copied back" contains "$calls" "scp -o BatchMode=yes -o C
 check "the Evidence lands in evidence/<run-id>" [ -f "$repo/evidence/$run_id/output.log" ]
 check "the run folder is removed" contains "$calls" "Remove-Item -Recurse -Force 'C:/clicktest/runs/$run_id'"
 check "the engine's Evidence line stays the last line" [ "$(tail -1 <<< "$out")" == "Evidence: evidence/from-engine" ]
+check "only this run's folder is left in evidence/" [ "$(ls "$repo/evidence")" == "$run_id" ]
 check "a run that ends normally needs no stop" bash -c '[[ "$1" != *"Clicktest.ps1'"'"' stop"* ]]' _ "$calls"
 
 FAKE_INTERRUPT=1 run_clicktest run --target ssh://agent@host
