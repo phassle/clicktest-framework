@@ -2,7 +2,7 @@
 
 This tutorial sets up what this repo has proven: an agent (or a person) changes a Windows desktop app, runs **Click tests** that drive its real window, and gets back screenshots as **Evidence**. On every pull request, a reviewer sees each **Scenario** with its result and its screenshot.
 
-It is written to be followed by an agent, step by step, and read by a person who wants to know why each step is there. Words in bold are defined in [GLOSSARY.md](../GLOSSARY.md). An agent can walk you through this: the [`setup-clicktest`](../.agents/skills/setup-clicktest/SKILL.md) skill.
+It is written to be followed by an agent, step by step, and read by a person who wants to know why each step is there. Words in bold are defined in [GLOSSARY.md](../GLOSSARY.md). An agent can walk you through this: the [`setup-clicktest`](../.agents/skills/setup-clicktest/SKILL.md) skill. What you take and change to bring this to a team's own app, and what it costs to keep, is in the [adoption guide](adoption-guide.md).
 
 ## How it fits together
 
@@ -16,6 +16,8 @@ flowchart TD
     Outer --> Comment["Comment: Acceptance Scenarios (BDD)<br/>one row and one screenshot per Scenario"]
     Outer --> Page["evidence.html<br/>every Scenario beside its screenshot"]
 ```
+
+The **Run command**, `./clicktest`, has one engine, written in PowerShell, that always runs on the Windows machine where the tests run. On your own Windows machine it runs right there. From a Mac, or to another Windows machine, `./clicktest` sends your pushed commit (the engine is part of it) over SSH, runs the engine there, and copies the Evidence back. The reasons are in [ADR 0015](adr/0015-one-powershell-engine.md); every option, exit code and the Evidence layout are in [docs/run-command.md](run-command.md).
 
 A Click test needs a **Desktop session**: a logged-on Windows desktop where a window can open. Where that desktop is decides which way you set up:
 
@@ -33,19 +35,58 @@ flowchart TD
 | Where the Click tests run | your own desktop | a Windows VM's desktop, over SSH |
 | What is tested | your working tree, uncommitted changes included | your pushed commit |
 | Your mouse and keyboard while tests run | taken over: hands off | free |
-| Several agents at once | no | yes, they queue |
+| Several agents at once | they queue for your one desktop | they queue for the VM's desktop |
 | Setup time | about 15 minutes | about an hour, plus an Azure subscription |
 
 **Start with Way A** if you have a Windows machine. It is the shortest path, and it is the same command the Outer loop runs on GitHub.
+
+Parts 1 to 6 use this repo's example app, the front desk app. To test your own app, do one of the ways first, then [Part 7](#part-7-your-own-app-in-your-own-repo). [Part 8](#part-8-someone-elses-app-built-on-the-target) is for an app whose repo you may only read.
 
 Every step below has the same shape:
 
 - **Who:** *person* (a browser login, a licence decision, a secret) or *agent* (can run it alone).
 - **Why:** what breaks without it.
 - **Do:** the exact commands.
-- **Expect:** what success looks like. If you do not see it, check "If not" or [Part 8](#part-8-traps-already-found).
+- **Expect:** what success looks like. If you do not see it, check "If not" or [Part 9](#part-9-traps-already-found).
 
-All shell commands are **bash**. On Windows that is **Git Bash** (it comes with Git for Windows); `clicktest` is a bash script.
+All shell commands are **bash**. On Windows that is **Git Bash** (it comes with Git for Windows); `clicktest` is a bash script that starts the PowerShell engine.
+
+---
+
+## Before you start: a machine with nothing on it
+
+**Who:** person.
+**Why:** an agent needs a clone of this repo to work in, and the setup doctor and the `setup-clicktest` skill live in it. This gets you to that point; from there an agent can take over.
+
+**Do, on Windows (PowerShell; approve each install prompt):**
+
+```powershell
+winget install --id Git.Git --exact
+winget install --id GitHub.cli --exact
+```
+
+Then open **Git Bash** from the Start menu. Use it for everything from here on.
+
+**Do, on a Mac:** install Homebrew (the command is on [brew.sh](https://brew.sh)), then in Terminal:
+
+```sh
+brew install git gh
+```
+
+**Then, on both (Git Bash or Terminal):**
+
+```sh
+gh auth login                    # GitHub.com, HTTPS, log in with a web browser
+mkdir -p ~/Source/phassle && cd ~/Source/phassle
+gh repo clone phassle/App-QA-POC
+cd App-QA-POC
+git switch develop
+bash .agents/skills/setup-clicktest/scripts/doctor.sh
+```
+
+**Expect:** the doctor prints one line per item (`OK`, `MISS`, `BAD` or `INFO`) and a `SUMMARY` line that says whether `local` and `ssh` are ready. It changes nothing.
+
+From here, either start your coding agent in this folder and ask it to set up Click tests (it follows the `setup-clicktest` skill, which reads the doctor's report), or carry on yourself with Part 1 (Windows) or Part 3 (Mac).
 
 ---
 
@@ -54,7 +95,7 @@ All shell commands are **bash**. On Windows that is **Git Bash** (it comes with 
 ### 1.1 Install the tools
 
 **Who:** person (installs need admin rights).
-**Why:** `clicktest` is bash and uses git; the app and the Click tests are .NET 8; `gh` talks to GitHub.
+**Why:** `clicktest` is bash and uses git; the app and the Click tests are .NET 8; `gh` talks to GitHub. The engine uses Windows PowerShell 5.1, which every Windows machine has.
 
 **Do (PowerShell, as administrator):**
 
@@ -70,7 +111,7 @@ Close and reopen the terminal, then open **Git Bash** (Start menu) for everythin
 
 ```sh
 git --version
-dotnet --list-sdks     # 8.0.x
+dotnet --list-sdks     # a line starting 8.0.
 gh --version
 ```
 
@@ -78,20 +119,28 @@ gh --version
 
 **Who:** person (the GitHub login), then agent.
 
-**Do (Git Bash):**
+**Do:** if you have not cloned the repo yet, do the last block of [Before you start](#before-you-start-a-machine-with-nothing-on-it). Then, in the clone (Git Bash):
 
 ```sh
-gh auth login                           # GitHub.com, HTTPS, log in with a web browser
-mkdir -p /c/Source/phassle && cd /c/Source/phassle
-gh repo clone phassle/App-QA-POC
-cd App-QA-POC
-git switch develop
 dotnet test tests/FrontDesk.Core.Tests/FrontDesk.Core.Tests.csproj
 ```
 
 **Expect:** the unit tests pass.
 
-### 1.3 Run the Click tests on your own desktop
+### 1.3 Check that your desktop is ready
+
+**Who:** agent.
+**Why:** the **Readiness check** says, before anything is built, whether this machine can run Click tests: a Desktop session that is not locked, a screen of at least 1024x768, .NET and git. It is read-only.
+
+**Do (Git Bash):**
+
+```sh
+./clicktest check --target local
+```
+
+**Expect:** `Resolution: <width>x<height>` and `Target is ready.`, exit code 0 (`echo $?`). If not, the output names each reason.
+
+### 1.4 Run the Click tests on your own desktop
 
 **Who:** agent, with a person's hands off the mouse and keyboard.
 **Why:** this is the Inner loop at its shortest. `--target local` builds your checkout as it is and runs the Click tests in your own Desktop session: the app opens, gets clicked, and closes, 12 times.
@@ -99,15 +148,18 @@ dotnet test tests/FrontDesk.Core.Tests/FrontDesk.Core.Tests.csproj
 ```mermaid
 sequenceDiagram
     participant You as Git Bash (your desktop)
+    participant E as Engine (PowerShell)
     participant App as Front desk app
-    You->>You: dotnet build FrontDesk.sln
+    You->>E: ./clicktest run --target local
+    E->>E: build, take the lock, Readiness check
     loop each Click test
-        You->>App: start it with a test database and a fixed date
-        You->>App: click, type, read (UI Automation)
-        You->>You: screenshot -> evidence/<run-id>/
-        You->>App: close it
+        E->>App: start it with a test database and a fixed date
+        E->>App: click, type, read (UI Automation)
+        E->>E: screenshot -> evidence/<run-id>/
+        E->>App: close it
     end
-    You->>You: Evidence: evidence/<run-id>
+    E->>E: release the lock
+    E-->>You: exit code, then "Evidence: evidence/<run-id>"
 ```
 
 **Do (Git Bash):**
@@ -118,26 +170,24 @@ sequenceDiagram
 
 Do not touch the mouse or keyboard until it finishes: the tests use them.
 
+Every run takes the machine's lock, also here. A second run started on the same machine while one is testing, by another agent for example, waits for it and names the holder every 30 seconds; [docs/run-command.md](run-command.md) has the details.
+
 **Expect:** the last line is `Evidence: evidence/<run-id>`, and exit code 0 (`echo $?`).
 
-| Exit | Meaning | What to do |
-|---|---|---|
-| 0 | every Click test passed | done |
-| 1 | a Click test failed | the screenshot and `*.tree.txt` in the Evidence folder show why |
-| 2 | the build failed | `build-output.log` in the Evidence folder |
-| 4 | timeout | the screenshot shows what was on screen |
-| 5 | a wrong call | read the message |
+**If not:** the exit code says which kind of failure it is: a failed Click test (fix the code), a failed build, a machine that is not ready, a timeout, a wrong call, or a machine busy with another run. [docs/run-command.md](run-command.md) lists each code and where its Evidence is.
 
-**Note:** in `local` mode the screenshots sit in the test framework's own subfolders under `evidence/<run-id>/`. Find them with `find evidence/<run-id> -name '*.png'`.
-
-### 1.4 Look at the screenshots
+### 1.5 Look at the screenshots
 
 **Who:** agent.
 **Why:** a test can pass while the screen shows something else. It happened: twelve green tests whose screenshots all showed a Windows setup screen, because UI Automation reaches a window even when another one covers it.
 
-**Do:** open at least one screenshot per run. It must show the app in the state its Scenario names.
+**Do:** open at least one screenshot per run. It must show the app in the state its Scenario names. A screenshot can sit in a subfolder of the test framework's, so find them with:
 
-### 1.5 The evidence page
+```sh
+find evidence/<run-id> -name '*.png'
+```
+
+### 1.6 The evidence page
 
 **Who:** agent.
 **Why:** one self-contained HTML page with every Scenario of the Spec, its Given/When/Then, its result and its screenshot: the same page the Outer loop puts in its artifact.
@@ -164,7 +214,7 @@ That is Way A. Continue with Part 2 for pull requests.
 **Who:** agent.
 **Why:** a reviewer sees each Scenario's result and screenshot on the pull request, not only a green check.
 
-Nothing to install: the workflow is in the repo.
+Nothing to install: the workflow is in the repo (`.github/workflows/front-desk-click-test.yml`).
 
 ```mermaid
 flowchart LR
@@ -178,7 +228,7 @@ flowchart LR
 - The job that runs the pull request's code gets no write permission. Only the job that copies PNG files out of the artifact may push, and it only pushes the screenshots ([ADR 0014](adr/0014-evidence-page-and-evidence-branch.md)).
 - Each push replaces the previous screenshots, so nothing piles up.
 - The workflow finds the Spec through the issues the pull request closes or mentions (`#<n>` in its title or body): a mentioned issue's parent, or the issue itself if it holds a fenced `gherkin` block.
-- A pull request linked to no Spec (docs, cleanup, infra) stays green: it gets no evidence page, and its comment says no Spec is linked, how to link one, and the Click test totals.
+- A pull request that mentions no Spec (docs, cleanup, infra) stays green. It gets no evidence page, and a plain comment: no Spec is linked, how to link one, and the Click test totals.
 
 **Do:**
 
@@ -207,26 +257,28 @@ flowchart LR
     end
     subgraph Azure["Azure: vm-appqapoc-01 (Windows)"]
         SSH["OpenSSH<br/>shell: PowerShell 5.1"]
-        Build["C:\clicktest\runs\&lt;run-id&gt;<br/>build"]
+        Eng["C:\clicktest\runs\&lt;run-id&gt;<br/>the commit, with the engine in it<br/>build, lock, Readiness check"]
         Desk["Desktop session (user agent)<br/>auto-logon, no lock screen<br/>Click tests run here"]
     end
     CT -- "1 git archive of the commit" --> SSH
-    SSH --> Build
-    Build -- "2 scheduled task /it<br/>(an SSH session has no screen)" --> Desk
+    SSH --> Eng
+    Eng -- "2 scheduled task<br/>(an SSH shell has no screen)" --> Desk
     Desk -- "3 Evidence copied back" --> EV
 ```
 
 ### 3.1 Install the tools on your machine
 
 **Who:** person.
-**Why:** `create-vm.sh` uses the Azure CLI; `clicktest` uses `ssh`, `scp` and `git`; the Target is reached over Tailscale.
+**Why:** `create-vm.sh` uses the Azure CLI; `clicktest` uses `ssh`, `scp` and `git`; the Target is reached over Tailscale. .NET 8 on your machine is only for the unit tests and the evidence page; the Click tests are built on the Target.
 
 **Do, on a Mac:**
 
 ```sh
 brew install azure-cli gh git
-brew install --cask dotnet-sdk tailscale
+brew install --cask dotnet-sdk@8 tailscale
 ```
+
+`dotnet-sdk@8` is the .NET 8 SDK; Homebrew installs the newest SDK beside it. Homebrew marks that cask as deprecated, because .NET 8 is out of support, and plans to disable it in November 2027. If it is gone, install `dotnet-sdk` (the newest) and put `DOTNET_ROLL_FORWARD=Major` in front of `dotnet run` and `dotnet test`: that lets the .NET 8 tools run on the newer runtime.
 
 **Do, on Windows (PowerShell as administrator), in addition to 1.1:**
 
@@ -237,9 +289,9 @@ winget install --id Tailscale.Tailscale --exact
 
 Sign in to Tailscale once (its menu bar or tray icon). On Windows, run every command below in **Git Bash**, and use Git Bash's `ssh`: Windows' own `ssh.exe` has hung against this Target.
 
-**Expect:** `az version` prints a JSON; the Tailscale icon shows Connected.
+**Expect:** `az version` prints a JSON; `dotnet --list-sdks` has a line starting `8.0.`; the Tailscale icon shows Connected.
 
-If you have not cloned the repo yet, do 1.2 (on a Mac: `~/Source/phassle` instead of `/c/Source/phassle`). If the Mac has only .NET 10 and no .NET 8, put `DOTNET_ROLL_FORWARD=Major` in front of `dotnet run` and `dotnet test`.
+If you have not cloned the repo yet, do [Before you start](#before-you-start-a-machine-with-nothing-on-it).
 
 ### 3.2 An SSH key
 
@@ -266,31 +318,38 @@ export SUBSCRIPTION="<name or id of your Azure subscription>"
 az account show --subscription "$SUBSCRIPTION" --query name -o tsv
 ```
 
-Then decide the Windows edition:
+Then decide the Windows edition. Ask whoever runs your organization's Microsoft licensing: does it hold Microsoft 365 E3/E5, Windows Enterprise E3/E5 or Windows VDA E3/E5, assigned per user to someone accountable for this subscription? (Not a per-device licence. What qualifies, and why: `docs/research/windows-licence.md`.)
 
-- **A per-user licence is confirmed** (Microsoft 365 E3/E5, Windows Enterprise E3/E5 or Windows VDA E3/E5): Windows 11. Add `WINDOWS11_LICENSE_CONFIRMED=true` in 3.5. `vm-appqapoc-01` runs Windows 11.
-- **Not sure:** the default, Windows Server 2022 with Desktop Experience. It needs no client licence, and UI Automation works the same.
+- **Yes:** Windows 11. Add `WINDOWS11_LICENSE_CONFIRMED=true` in 3.5. `vm-appqapoc-01` runs Windows 11.
+- **No, or not sure:** the default, Windows Server 2022 with Desktop Experience. It needs no client licence, and UI Automation works the same.
 
-Details: `infra/azure/HUMAN-CHECKLIST.md`, steps 1 and 2. Keep the subscription id out of the repo and out of issues.
+Check that the image exists in your region (`swedencentral` unless you set `LOCATION`):
+
+```sh
+az vm image list-skus -l swedencentral -p MicrosoftWindowsDesktop -f windows-11 -o table      # Windows 11
+az vm image list-skus -l swedencentral -p MicrosoftWindowsServer -f WindowsServer -o table    # the default
+```
+
+**Expect:** the subscription's name, a yes or no on the licence, and the SKU `create-vm.sh` uses in the table (`win11-24h2-ent`, or `2022-datacenter-azure-edition` for the default). If it is missing, pick another SKU from the table and set `IMAGE` to its full URN in 3.5. Keep the subscription id and the licence answer out of the repo and out of issues.
 
 ### 3.4 A Tailscale auth key
 
 **Who:** person.
 **Why:** the Target joins your Tailscale network, so no port is opened to the internet. Without Tailscale: `ACCESS=public-ip ALLOWED_SSH_SOURCE=<your IP>/32` (the script refuses `0.0.0.0/0`).
 
-**Do:** Tailscale admin console > Settings > Keys > Generate auth key. Copy the `tskey-auth-...` value. Do not save it in the repo.
+**Do:** Tailscale admin console > Settings > Keys > Generate auth key. Copy the `tskey-auth-...` value. Do not save it in the repo, and do not paste it into a chat with an agent.
 
 ### 3.5 Create the machine
 
-**Who:** agent, with the key from 3.4.
-**Why:** one script creates the resource group `rg-appqapoc` and the VM (`Standard_D4s_v5`, Trusted Launch, auto-shutdown at 18:00 UTC), then runs `infra/azure/bootstrap.ps1` on it:
+**Who:** person, in their own terminal. The agent may write the command out, with a placeholder for the key, but does not run it: the key and the one-time admin password would end up in the agent's transcript.
+**Why:** one script creates the resource group `rg-appqapoc` and the VM (`Standard_D4s_v5`, Trusted Launch, auto-shutdown at 18:00 UTC), then runs `infra/azure/bootstrap.ps1` on it. It costs money while the VM runs; a stopped VM costs only its disk.
 
 ```mermaid
 flowchart LR
     S1["OpenSSH<br/>key only"] --> S2[".NET 8 SDK<br/>and git"] --> S3["Tailscale"] --> S4["Auto-logon<br/>for agent"] --> S5["No lock screen,<br/>no sleep,<br/>no privacy screen"] --> S6["'Disconnect to console'<br/>shortcut"] --> S7["Restart"]
 ```
 
-**Do:**
+**Do (person):**
 
 ```sh
 TS_AUTHKEY=tskey-auth-... ./infra/azure/create-vm.sh
@@ -300,7 +359,16 @@ WINDOWS11_LICENSE_CONFIRMED=true TS_AUTHKEY=tskey-auth-... ./infra/azure/create-
 
 A second machine: add `VM_NUMBER=02`, and add a line for it to `infra/azure/servers.txt` (`vm-appqapoc-02  rg-appqapoc  agent`). Every variable is described at the top of `create-vm.sh`.
 
-**Expect:** after several minutes, `exitCode` `0` in "Output from the installation", then `Done.`, the address `ssh://agent@vm-appqapoc-01`, and a password. **Save the password in a password manager: it is shown once.** You need it only for Remote Desktop.
+**Expect:** after several minutes, `exitCode` `0` in "Output from the installation", then `Done.`, the address `ssh://agent@vm-appqapoc-01`, and a password. **Save the password in a password manager: it is shown once.** You need it only for Remote Desktop. Then clear the terminal.
+
+**Then (agent), to verify without seeing any secret:**
+
+```sh
+infra/azure/start-vm.sh --list                          # the new VM: VM running
+ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new agent@vm-appqapoc-01 "exit 0" && echo reachable
+```
+
+The full Readiness check comes in 4.1.
 
 ### 3.6 Stop Tailscale from logging the Target out
 
@@ -353,11 +421,11 @@ Target is ready.
 **Do:**
 
 ```sh
-infra/azure/set-resolution.sh agent@vm-appqapoc-01            # 1280x1024
+infra/azure/set-resolution.sh agent@vm-appqapoc-01            # 1280x1024; or give width and height
 ./clicktest check --target ssh://agent@vm-appqapoc-01
 ```
 
-**Expect:** `after=1280x1024 code=0`, then `Resolution: 1280x1024`. Whether it survives a restart is not yet checked: look at `Resolution:` after one. A Remote Desktop login can change it; run the script again after one.
+**Expect:** `after=1280x1024 code=0`, then `Resolution: 1280x1024`. The size survives a reboot (measured). A Remote Desktop login may change it; if `Resolution:` changes, run the script again.
 
 ### 4.3 Name the Target once
 
@@ -376,14 +444,22 @@ Then `./clicktest check` and `./clicktest run` need no `--target`. `--target` st
 **Who:** person.
 **Why:** closing the Remote Desktop window leaves the Desktop session disconnected and locked, and Click tests then fail.
 
-**Do:** before you close Remote Desktop, double-click **Disconnect to console** on the VM's desktop. If you forgot: `./clicktest restore --target ssh://agent@vm-appqapoc-01`. It moves the session back, and reboots only if that is not enough.
+**Do:** before you close Remote Desktop, double-click **Disconnect to console** on the VM's desktop. That leaves the session on the console, unlocked, with no reboot.
+
+If you forgot, the agent runs:
+
+```sh
+./clicktest restore --target ssh://agent@vm-appqapoc-01
+```
+
+It runs the Readiness check. A ready Target is left alone (exit 0). A Target that is not ready is rebooted, and `restore` waits until the Readiness check passes again: about a minute on `vm-appqapoc-01`. Auto-logon gives it a fresh Desktop session. It exits 0 when the Target is ready, and 3 if it is still not ready after `--wait` minutes (10 by default). While another run holds the Target's lock it refuses with exit 6 and names the holder; do not pass `--force` unless the person agrees that the other run may be cut off.
 
 ---
 
 ## Part 5. Way B: the Inner loop over SSH
 
 **Who:** agent.
-**Why:** the same Click tests as Way A, on the Target's desktop instead of yours. Your machine stays free, and several agents can share the Target: their test steps queue.
+**Why:** the same Click tests as Way A, on the Target's desktop instead of yours. Your machine stays free, and several agents can share the Target: their runs queue for its one desktop.
 
 **Do:** commit and push first. `clicktest run` refuses an unpushed commit or a dirty working tree (exit 5), so the Evidence always belongs to a known commit.
 
@@ -393,14 +469,13 @@ git push
 ./clicktest run
 ```
 
-**Expect:** `Evidence: evidence/<run-id>` and exit 0. The exit codes are those in 1.3, plus:
+**Expect:** `Evidence: evidence/<run-id>` and exit 0. Check the screenshots (1.5) and make the evidence page (1.6) the same way.
 
-| Exit | Meaning | What to do |
-|---|---|---|
-| 3 | the Target is not ready or not reachable | Part 4 |
-| 6 | another run holds the Target | wait, or `--wait <minutes>` |
+- **Exit 3:** the Target is not ready or not reachable: Part 4.
+- **Exit 6:** another run held the Target for longer than `--wait` minutes. While it waits, a run names the holder every 30 seconds. Wait and run again, or give a longer `--wait`.
+- **Ctrl-C** stops the run on the Target too, and releases its lock, so the next run does not wait for it.
 
-Here the screenshots are at the top of `evidence/<run-id>/`. Check them (1.4) and make the evidence page (1.5) the same way.
+The queue, the stale-lock takeover and every exit code: [docs/run-command.md](run-command.md).
 
 ---
 
@@ -454,13 +529,392 @@ cd /c/Source/phassle/App-QA-POC
 ./clicktest run
 ```
 
+`--target local` from this SSH shell would test the working tree without a push; the engine reaches the Desktop session through a scheduled task from here. It has not been tried, so use `ssh://agent@localhost` until it has.
+
 **Note:** the Target now holds a GitHub login and a Claude login. Treat it as a machine with your credentials on it.
 
 ---
 
-## Part 7. Another app
+## Part 7. Your own app, in your own repo
 
-The tooling is not tied to the demo app. This part points it at another app, built from its own repo. It was tried on a large, real WinForms app (.NET Framework 4.8, about 70 projects): built on the Target, its sign-in dialog tested with four green Click tests, and its evidence page made. **That app's code, Click tests and notes are kept outside this repo.**
+This part brings Click tests to a Windows desktop app in a repo you own, built by `clicktest` like the example app. You copy the Run command and a few files from this repo, describe your app in `clicktest.config`, write a Click test project, and add the Outer loop workflow.
+
+**This route has not been followed end to end yet.** Each step is what this repo does for the example app; Part 7 as a whole, in another repo, has not been run.
+
+```mermaid
+flowchart TD
+    subgraph This["This repo (copy from it)"]
+        RC["clicktest, lib/clicktest/<br/>clicktest.config"]
+        Sh["tests/FrontDesk.ClickTests/Shared/"]
+        Sk[".agents/skills/click-test/"]
+        WF[".github/workflows/<br/>src/PrComment*"]
+    end
+    subgraph Yours["Your repo"]
+        App["src/MyApp/<br/>your app"]
+        Cfg["clicktest.config<br/>names your app"]
+        CT["tests/MyApp.ClickTests/<br/>one Click test per Scenario"]
+        Flow[".github/workflows/click-test.yml"]
+    end
+    RC --> Cfg
+    Sh --> CT
+    Sk --> CT
+    WF --> Flow
+    CT -- "ProjectReference:<br/>the .exe next to the tests" --> App
+    Cfg -- "./clicktest run" --> T["A Target from Way A, B or C"]
+```
+
+`MyApp` stands for your app's name throughout.
+
+**The person decides first:**
+
+- which solution builds the app, and the name and place of the Click test project;
+- the app's start state for a test: the data it opens, any fixed date, a clean settings folder;
+- the first Scenario;
+- whether a pull request gets only the Evidence artifact, or also the evidence page and the per-Scenario comment (that brings `src/PrComment*`);
+- a test account, if the app sits behind a sign-in.
+
+### 7.1 Copy the Run command and the skills
+
+**Who:** agent, in a branch of the person's repo.
+**Why:** nothing in `lib/clicktest/` names the example app; `clicktest.config` does.
+
+**Do:** from this repo into the root of yours:
+
+| Copy | What it is |
+|---|---|
+| `clicktest`, all of `lib/clicktest/` | the Run command and its engine, unchanged |
+| `clicktest.config` | what is built and tested; you change it in 7.2 |
+| the `evidence/` and `.clicktest-explore/` lines of `.gitignore` | Evidence and explore state stay out of git |
+| `.agents/skills/click-test/` (and `.claude/skills/click-test`, a link to it, for Claude Code) | how an agent explores the app and writes a Click test |
+| the first paragraph of `AGENTS.md` | the standing rule: unit tests first, then one Click test per Scenario |
+| `infra/azure/`, only for Way B | the scripts that make a Target in Azure |
+
+**Expect:** `bash <this repo>/.agents/skills/setup-clicktest/scripts/doctor.sh --root <your repo>` reports `OK run-command`.
+
+### 7.2 Describe your app in clicktest.config
+
+**Who:** agent.
+**Why:** the build step restores and builds `CLICKTEST_SOLUTION` in Release. The test step runs `CLICKTEST_PROJECT` with `CLICKTEST_FILTER` and does not build, so `CLICKTEST_SOLUTION` must build the Click test project too. The simplest choice is the Click test project itself: its project reference builds the app.
+
+**Do:** change the four lines:
+
+```sh
+CLICKTEST_SOLUTION=tests/MyApp.ClickTests/MyApp.ClickTests.csproj
+CLICKTEST_PROJECT=tests/MyApp.ClickTests/MyApp.ClickTests.csproj
+CLICKTEST_FILTER=FullyQualifiedName~MyApp.ClickTests
+CLICKTEST_APP_EXE=src/MyApp/bin/Release/net8.0-windows/MyApp.exe
+```
+
+`CLICKTEST_APP_EXE` is the Release build of the app, for `clicktest explore`. An environment variable of the same name wins over the file for one run. What each line means: [docs/run-command.md](run-command.md).
+
+### 7.3 The Click test project, from nothing
+
+**Who:** agent.
+**Why:** the shared files give every Click test the same start, the same waits and the same Evidence, so the test bodies stay short and read like their Scenarios.
+
+**Do:** make `tests/MyApp.ClickTests/` with these files:
+
+| File | Where it comes from | What it must do |
+|---|---|---|
+| `MyApp.ClickTests.csproj` | the block below | build the tests, and put the app's `.exe` next to them |
+| `Shared/ClickTestEvidence.cs` | copy unchanged | find the Evidence folder from `CLICKTEST_EVIDENCE_DIR`, which `clicktest run` sets |
+| `Shared/ClickTestWait.cs` | copy unchanged | every wait, with named limits (5 s for an element, 30 s for the main window), no sleeps |
+| `Shared/ClickTestBase.cs` | copy, then change the lines listed below | start the app before each test; after it, take the screenshot, dump the UI tree on failure, close the app |
+| `Shared/MyAppLocator.cs` | replaces `FrontDeskAppLocator.cs` | return the full path of the built `.exe` |
+| `Shared/StartState.cs` | replaces `FixtureDatabase.cs` | put the app's data in a known state before each test, and clean up after |
+| `MainWindowPage.cs` | like `FrontDeskWindow.cs` | the page object: the only place that knows the window's `AutomationId`s and calls FlaUI |
+| `MyAppClickTests.cs` | like `FrontDeskClickTests.cs` | one test per Scenario |
+
+All the copied files start with `namespace FrontDesk.ClickTests.Shared;`. They compile as they are; change that line to `namespace MyApp.ClickTests.Shared;` if you like.
+
+**The project file:**
+
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Restores and builds on a Mac too, for the unit test runs there. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageReference Include="NUnit" Version="4.6.1" />
+    <PackageReference Include="NUnit3TestAdapter" Version="6.4.0" />
+    <PackageReference Include="FlaUI.Core" Version="5.0.0" />
+    <PackageReference Include="FlaUI.UIA3" Version="5.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- CHANGE: your app's project. Referenced so its .exe is copied next to
+         the test binaries, not for its types: a Click test checks the text a
+         user sees. -->
+    <ProjectReference Include="..\..\src\MyApp\MyApp.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- CHANGE or remove: the data each test starts from. -->
+    <None Include="..\..\fixtures\my-app\start.db">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>fixtures\my-app\start.db</Link>
+    </None>
+  </ItemGroup>
+
+</Project>
+```
+
+These are the versions the example app's Click tests use. If the app cannot be a project reference (for example a .NET Framework app built some other way), leave the reference out and let the locator find the `.exe` through its environment variable.
+
+**What to change in `ClickTestBase.cs`.** Line numbers are those on `develop` today:
+
+| Line | Example app | Yours |
+|---|---|---|
+| 11 to 28 | comments about the example app | your own, or none |
+| 29 | `FixtureToday = "2026-01-15"`: the fixed date the app is told it is | your app's fixed date, or remove it |
+| 33, 62, 66 to 82 | `_fixtureDbPath` and `DeleteFixtureCopy`: the copy of the database, deleted after each test | your start state's clean-up, or remove them |
+| 35 | `FrontDeskWindow MainWindow` | your page object's type |
+| 41 | `FixtureDatabase.CopyToTempFile()` | your `StartState` |
+| 43 | `FrontDeskAppLocator.ResolveExePath()` | `MyAppLocator.ResolveExePath()` |
+| 44 | `--database "<copy>" --today <date>` | your app's start arguments, or `""` |
+| 47 | `new FrontDeskWindow(window)` | your page object |
+
+The rest is not tied to the app and stays as it is: the 30-second wait for the main window, the screenshot `<test name>.png` after every test, the UI tree dump `<test name>.tree.txt` after a failed one, and closing the app (killed if it has not closed after 5 seconds).
+
+**What `MyAppLocator` must provide**, as `FrontDeskAppLocator` does: one static `ResolveExePath()` that returns an environment variable's value when it is set (for a build layout the default does not cover), and otherwise the `.exe` in `AppContext.BaseDirectory`, next to the test binaries. When the file is not there, it throws a `FileNotFoundException` that names the path and the environment variable.
+
+**What `StartState` must provide**, as `FixtureDatabase` does: before each test, a fresh copy of what the app reads (a database file, a settings folder) in a temporary place, and its path for the start arguments; after each test, delete it. Every test then starts from the same data, and no test sees another's changes. An app with no state of its own needs no `StartState`.
+
+**The test class.** The pull request comment and the evidence page match a test to a Scenario by name: the class has the category `Spec-<n>`, where `<n>` is the Spec's issue number, and the method name starts with the Scenario id, `AS-1` written as `AS_1_`. The comment reads this from the source file line by line, so keep this shape:
+
+```csharp
+using NUnit.Framework;
+using MyApp.ClickTests.Shared;
+
+namespace MyApp.ClickTests;
+
+[TestFixture]
+[Category("Spec-12")]
+public class MyAppClickTests : ClickTestBase
+{
+    [Test]
+    [CancelAfter(120_000)] // One Click test, start to finish: 2 minutes.
+    public void AS_1_Open_a_saved_order()
+    {
+        // Given the app is open with the start data (ClickTestBase)
+
+        // When
+        MainWindow.OpenOrder("1001");
+
+        // Then
+        MainWindow.WaitForOrderTitle("Order 1001");
+    }
+}
+```
+
+- `[Category("Spec-<n>")]` on its own line, before the class. Not `[TestFixture, Category(...)]` on one line.
+- `[Test]` on its own line, before each method; each test is `public void`.
+- One test per Scenario. Two tests that claim the same Scenario fail the comment's check.
+- The body holds no `AutomationId`, no FlaUI call and no wait: those live in the page object. How a test waits, and why a failed one is never retried: [docs/flaky-click-test-policy.md](flaky-click-test-policy.md).
+
+**Expect:** `dotnet build tests/MyApp.ClickTests/MyApp.ClickTests.csproj` succeeds, on Windows or on a Mac.
+
+### 7.4 The first Spec and Scenario
+
+**Who:** agent drafts, person agrees.
+**Why:** every Click test checks one Scenario, and the pull request comment reads the Scenarios from the Spec.
+
+**Do:** open an issue in your repo with the Scenarios in one fenced `gherkin` block. Each Scenario line is `Scenario: AS-<n> <name>`, followed by its Given, When and Then:
+
+````markdown
+## Scenarios
+
+```gherkin
+Feature: Orders
+
+  @Spec-12
+  Scenario: AS-1 Open a saved order
+    Given the app is open with the start data
+    When the user opens order 1001
+    Then the window shows "Order 1001"
+```
+````
+
+A Scenario names what a user sees in the window, never a database row. The `spec-to-scenarios` skill can draft them from a Spec's acceptance criteria, if you have it; for a desktop app, put the Readiness check and the app's start arguments in place of its Playwright wording by hand ([known limitations](known-limitations.md#the-two-loops)).
+
+**Expect:** the person approves the Scenario. Tickets for the Spec are its sub-issues, each with a `Covers:` line naming its Scenarios.
+
+### 7.5 The first Click test
+
+**Who:** agent, following the [`click-test`](../.agents/skills/click-test/SKILL.md) skill; a Target from Way A, B or C.
+**Why:** a Click test is written against the running app, not from its source: explore it first, then find or add each `AutomationId`, then write the page object and the test.
+
+**Do:** follow the skill. It explores the app with `./clicktest explore` (start, screenshot, tree, act, stop), then runs `./clicktest run`.
+
+`clicktest explore start` starts the app with the example app's arguments, `--database <file> [--today <date>]`. If your app takes other arguments, explore it by hand for now (start it in the Desktop session, take a screenshot, dump its UI Automation tree), as [8.3](#83-look-at-the-app-before-writing-a-scenario) describes.
+
+**Expect:** `./clicktest run` exits 0, and the screenshot shows the app in the state the Scenario names (1.5).
+
+### 7.6 The Outer loop workflow
+
+**Who:** agent writes it; the person opens or approves the pull request.
+**Why:** the same Click tests on every pull request, on GitHub's Windows runner, with the Evidence uploaded.
+
+**Do:** if you chose the comment and the evidence page, also copy `src/PrComment/`, `src/PrComment.Core/` and `.github/workflows/evidence-branch-cleanup.yml` unchanged. Then add `.github/workflows/click-test.yml`. It is cut down from this repo's `.github/workflows/front-desk-click-test.yml`, and is a starting point that has not itself been run. The places to change are marked `CHANGE`:
+
+```yaml
+name: Click tests
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  click-test:
+    runs-on: windows-2025            # CHANGE 1: a named image, never windows-latest
+    timeout-minutes: 15              # CHANGE 1: build plus Click tests, with room
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      artifact-url: ${{ steps.upload-evidence.outputs.artifact-url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'    # CHANGE 2: your app's SDK; PrComment needs 8.0.x as well
+
+      - name: Run the Click tests
+        shell: bash
+        run: bash ./clicktest run --target local
+
+      # From here: only with src/PrComment* copied.
+      - name: Write the evidence page
+        if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          trx="$(find evidence -maxdepth 2 -name 'test-results.trx' 2>/dev/null | head -n1 || true)"
+          [[ -n "$trx" ]] || { echo "No test report, so no evidence page."; exit 0; }
+          dotnet run --project src/PrComment/PrComment.csproj --configuration Release -- \
+            --repo "$REPO" --pr "$PR" \
+            --click-tests-dir tests/MyApp.ClickTests \
+            --trx "$trx" --evidence-dir "$(dirname "$trx")" --page-only
+          # CHANGE 3 above: --click-tests-dir
+
+      - name: Upload the Evidence
+        id: upload-evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: click-test-evidence
+          path: evidence
+          if-no-files-found: warn
+
+  # The screenshots on a branch of their own, for the comment to show. The
+  # only job that may write never runs the pull request's code.
+  evidence-branch:
+    needs: click-test
+    if: always() && needs.click-test.result != 'skipped' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      sha: ${{ steps.push.outputs.sha }}
+    steps:
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: click-test-evidence
+          path: evidence
+      - name: Push the screenshots to evidence-pr-${{ github.event.pull_request.number }}
+        id: push
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: evidence-pr-${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          mkdir shots
+          find evidence -name '*.png' -exec cp {} shots/ \; 2>/dev/null || true
+          [[ -n "$(ls -A shots)" ]] || { echo "No screenshots; nothing to push."; exit 0; }
+          cd shots
+          git init -q -b "$BRANCH"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -q -m "Click test screenshots for #$PR, run $GITHUB_RUN_ID"
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "HEAD:refs/heads/$BRANCH"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  comment:
+    needs: [click-test, evidence-branch]
+    if: always() && needs.click-test.result != 'skipped' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: click-test-evidence
+          path: evidence
+      - name: Comment the Scenario results on the pull request
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVIDENCE_ARTIFACT_URL: ${{ needs.click-test.outputs.artifact-url }}
+          SHOTS_SHA: ${{ needs.evidence-branch.outputs.sha }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          trx="$(find evidence -maxdepth 2 -name 'test-results.trx' 2>/dev/null | head -n1 || true)"
+          shots=()
+          [[ -z "${SHOTS_SHA:-}" ]] || shots=(--screenshot-base-url "https://github.com/${REPO}/blob/${SHOTS_SHA}")
+          dotnet run --project src/PrComment/PrComment.csproj --configuration Release -- \
+            --repo "$REPO" --pr "$PR" \
+            --click-tests-dir tests/MyApp.ClickTests \
+            --trx "${trx:-}" --evidence-url "${EVIDENCE_ARTIFACT_URL:-}" \
+            "${shots[@]}"
+          # CHANGE 3 above: --click-tests-dir
+```
+
+| Mark | What to change |
+|---|---|
+| CHANGE 1 | the runner image and the time limit, if your app needs another image or takes longer to build |
+| CHANGE 2 | the .NET SDK your app needs. Keep `8.0.x` too while `PrComment` targets .NET 8: `dotnet-version` takes several lines |
+| CHANGE 3 | `--click-tests-dir`: your Click test project's folder, in both places |
+| no comment wanted | keep only `checkout`, `setup-dotnet`, `Run the Click tests` and `Upload the Evidence`; drop the other two jobs and `evidence-branch-cleanup.yml` |
+
+The hosted runner's desktop is 1024x768; your app's window must fit it.
+
+**Expect:** on the first pull request that mentions the Spec, the checks `click-test`, `evidence-branch` and `comment` are green, and the comment shows `AS-1` with its screenshot. A pull request that mentions no Spec gets the plain "no Spec" comment and stays green.
+
+---
+
+## Part 8. Someone else's app, built on the Target
+
+Use this for an app in a repo you may only read: it is cloned and built by hand on the Target, and `clicktest` builds and runs only the Click tests, kept in a repo of your own. It was tried on a large WinForms app (.NET Framework 4.8, about 70 projects): built on the Target, its sign-in dialog tested with four green Click tests, and its evidence page made. **That app's code, Click tests and notes are kept outside this repo.**
 
 ```mermaid
 flowchart TD
@@ -486,7 +940,7 @@ flowchart TD
 - Never copy their code, their names or notes about them into a repo they do not own. Keep the Click tests in the app's own repo or in a private repo of your own.
 - Tokens and passwords are typed by the person who owns them, never passed through the agent.
 
-### 7.1 Get the app onto the Target
+### 8.1 Get the app onto the Target
 
 **Who:** person (access), then agent.
 
@@ -508,7 +962,7 @@ flowchart TD
    **Expect:** `origin NO-PUSH-read-only-clone (push)`.
 3. **Private packages** (if it restores from a private NuGet feed): the person creates a token with only `read:packages`, and adds the feed in their own SSH session on the Target, from the home folder: `dotnet nuget add source <feed-url> -n <name> -u <account> -p <token>`. On Windows the password is stored encrypted.
 
-### 7.2 Build it
+### 8.2 Build it
 
 **Who:** agent.
 **Why:** an older WinForms solution often does not build with `dotnet build` alone. Each error hid the next one:
@@ -534,12 +988,12 @@ Set-Location C:\Source\<owner>\<app>
 
 **Expect:** the app's `.exe` under its `bin` folder.
 
-### 7.3 Look at the app before writing a Scenario
+### 8.3 Look at the app before writing a Scenario
 
 **Who:** agent.
 **Why:** a Scenario must describe what the app really does, and a Click test needs a way to find each element.
 
-**Do:** start the app in the Desktop session (through a scheduled task with `/it`, as `lib/clicktest/win/Desktop.ps1` does), take a screenshot, and dump its UI Automation tree: control type, name, `AutomationId`, class, enabled. Try each interaction by hand and check what changed.
+**Do:** start the app in the Desktop session (through a scheduled task, as `lib/clicktest/win/Desktop.ps1` does from an SSH shell), take a screenshot, and dump its UI Automation tree: control type, name, `AutomationId`, class, enabled. Try each interaction by hand and check what changed.
 
 **What a real app may show:**
 
@@ -551,25 +1005,17 @@ Set-Location C:\Source\<owner>\<app>
 | A text box has no `ValuePattern` | type with a real click and keys |
 | `SetFocus` left the keyboard in another window, and the keys went there | bring the window to the front, click the field, and check the focused element before typing |
 
-### 7.4 Write the Spec and the Click tests
+### 8.4 Write the Spec and the Click tests
 
 **Who:** agent, with the person agreeing on the Scenarios.
 
-1. **The Spec:** an issue, in the repo that holds the Click tests, with the Scenarios in one fenced `gherkin` block, ids `AS-1`, `AS-2`, ..., each checked by hand in 7.3. Write down what has to wait (for example a test account) under its own heading.
-2. **The Click tests:** a test project beside a copy of `clicktest` and `lib/clicktest/`:
+1. **The Spec:** as in [7.4](#74-the-first-spec-and-scenario), in the repo that holds the Click tests, each Scenario checked by hand in 8.3. Write down what has to wait (for example a test account) under its own heading.
+2. **The Click tests:** a project as in [7.3](#73-the-click-test-project-from-nothing), with two differences: no project reference to the app (its code is not in your repo), and `MyAppLocator` returns where the `.exe` is on the Target, from its environment variable.
 
-   | File | What it does |
-   |---|---|
-   | `Other.ClickTests.csproj` | `net8.0-windows`, NUnit, FlaUI; no reference to the app's code; `ClickTestEvidence.cs` and `ClickTestWait.cs` copied from `tests/FrontDesk.ClickTests/Shared/` |
-   | `AppLocator.cs` | where the `.exe` is on the Target, overridable by an environment variable |
-   | `ClickTestBase.cs` | stops a leftover instance, starts the app, waits for its first window; after each test takes the screenshot `<method name>.png`, dumps the UI tree on failure, closes the app |
-   | `<Window>Page.cs` | one page object per window: the only place that knows how to find its elements |
-   | `<Feature>ClickTests.cs` | `[Category("Spec-<n>")]`, one test per Scenario: `AS_1_...`, `AS_2_...` |
-
-### 7.5 Run them
+### 8.5 Run them
 
 **Who:** agent.
-**Why:** `clicktest.config` names what `clicktest run` builds and tests: the front desk app in this repo. Change its lines, or set the same variables for one run as below ([docs/run-command.md](run-command.md)). The app itself is not built by `clicktest`: it is already on the Target from 7.2.
+**Why:** the app itself is not built by `clicktest`: it is already on the Target from 8.2. So `CLICKTEST_SOLUTION` names only the Click test project. Set the lines in `clicktest.config`, or for one run as below.
 
 **Do:** commit and push the test repo, then:
 
@@ -582,17 +1028,17 @@ CLICKTEST_FILTER='FullyQualifiedName~Other.ClickTests' \
 
 **Expect:** exit 0, and one screenshot per test showing the app in the state its Scenario names.
 
-### 7.6 When GitHub's runner cannot build the app
+### 8.6 When GitHub's runner cannot build the app
 
 **Who:** agent.
 **Why:** the hosted runner has no access to their repo or their packages, and no Build Tools. Do the Outer loop's steps from your machine instead, with the same tool, from the Inner loop run:
 
-1. The evidence page, as in 1.5, with `--spec <n>` and `--click-tests-dir tests/Other.ClickTests`.
+1. The evidence page, as in 1.6, with `--spec <n>` and `--click-tests-dir tests/Other.ClickTests`.
 2. Optionally, the pull request comment: push the screenshots to a parentless branch of their own, then run `PrComment` without `--page-only`, with `--pr <n>` and `--screenshot-base-url https://github.com/<owner>/<repo>/blob/<commit>`. Delete that branch by hand when the pull request closes.
 
 ---
 
-## Part 8. Traps already found
+## Part 9. Traps already found
 
 | Symptom | Cause | Fix |
 |---|---|---|
@@ -602,12 +1048,13 @@ CLICKTEST_FILTER='FullyQualifiedName~Other.ClickTests' \
 | `ssh-keygen -N ''` on the Target prints its usage | PowerShell 5.1 drops empty arguments | `Start-Process -ArgumentList '<one string>'` |
 | `ssh` hangs, on Windows | Windows' own `ssh.exe` | Git Bash's `ssh` |
 | `git clone` of a private repo does nothing on the Target | no Git credentials there | `gh auth login`, then `gh repo clone` |
-| Keys typed into the wrong window | `SetFocus` did not move the keyboard focus | 7.3 |
-| `MSB3644` for v4.8 after installing the Developer Pack | winget installed 4.8.1 | `--version 4.8` (7.2) |
-| `MSB3822` / `MSB3823` | `dotnet build` and `.resx` files with images | Visual Studio Build Tools (7.2) |
-| `MSB3325` | password-protected strong-name key | `/p:SignAssembly=false` (7.2) |
+| Keys typed into the wrong window | `SetFocus` did not move the keyboard focus | 8.3 |
+| `MSB3644` for v4.8 after installing the Developer Pack | winget installed 4.8.1 | `--version 4.8` (8.2) |
+| `MSB3822` / `MSB3823` | `dotnet build` and `.resx` files with images | Visual Studio Build Tools (8.2) |
+| `MSB3325` | password-protected strong-name key | `/p:SignAssembly=false` (8.2) |
 | Small, hard-to-read screenshots | the VM's 1024x768 desktop | `infra/azure/set-resolution.sh` (4.2) |
-| The comment says "No Spec is linked to this pull request" | none of the issues the pull request closes or mentions is a Spec or one of its tickets (before 2026-12-07 this failed both jobs with "Could not find a Spec") | mention the Spec or one of its tickets as `#<n>` in the pull request's title or body, then push again |
-| `dotnet run` fails on a Mac with only .NET 10 | the tools target .NET 8 | `DOTNET_ROLL_FORWARD=Major` in front |
+| The comment says "No Spec is linked to this pull request" | none of the issues the pull request closes or mentions is a Spec or one of its tickets | mention the Spec or one of its tickets as `#<n>` in the pull request's title or body, then push again |
+| `dotnet run` fails on a Mac with only a newer .NET | the tools target .NET 8 | install `dotnet-sdk@8` (3.1), or put `DOTNET_ROLL_FORWARD=Major` in front |
+| A Click test is missing from the comment ("no test") | the category or method name does not have the shape the comment reads | 7.3, "The test class" |
 
-More, with the reasons: `learnings/2026-12-06-agent-on-the-target.md`, `docs/known-limitations.md`, and the ADRs in `docs/adr/`.
+More, with the reasons: `learnings/2026-12-06-agent-on-the-target.md`, [docs/known-limitations.md](known-limitations.md), and the ADRs in `docs/adr/`.
