@@ -303,6 +303,7 @@ setup Darwin
 rm -rf "${root:?}/clicktest" "${root:?}/lib"
 run_doctor
 assert_contains "$out" "MISS run-command" "reports a repo without the Run command"
+assert_contains "$out" "tools/install.sh" "names the installer as the fix"
 
 # --- Windows: the Desktop session ---
 

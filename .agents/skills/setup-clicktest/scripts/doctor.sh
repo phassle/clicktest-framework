@@ -257,13 +257,13 @@ fi
 if [[ -x "$root/clicktest" && -d "$root/lib/clicktest" ]]; then
   line OK "run-command ./clicktest and lib/clicktest/"
 else
-  line MISS "run-command   (every way: ./clicktest and lib/clicktest/ are not in this checkout)   fix: copy them from App-QA-POC (docs/adoption-guide.md, step 2)"
+  line MISS "run-command   (every way: ./clicktest and lib/clicktest/ are not in this checkout)   fix: bash tools/install.sh <this repo> --app-project <app .csproj>, from a clone of App-QA-POC (tutorial 7.1)"
   needs both run-command
 fi
 
 config="$root/clicktest.config"
 if [[ ! -f "$config" ]]; then
-  line MISS "clicktest.config   (every way: names what is built and tested)   fix: copy it from App-QA-POC and fill in the four lines (docs/run-command.md)"
+  line MISS "clicktest.config   (every way: names what is built and tested)   fix: tools/install.sh from App-QA-POC writes it (tutorial 7.1; docs/run-command.md)"
   needs both clicktest.config
 fi
 
