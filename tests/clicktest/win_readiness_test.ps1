@@ -38,6 +38,13 @@ Assert-Eq 'Disconnected' (Get-SessionStateFromQuser -Lines @($header, ' agent   
 Assert-Eq 'Disconnected' (Get-SessionStateFromQuser -Lines @()) 'no sessions at all is Disconnected'
 Assert-Eq 'Active' (Get-SessionStateFromQuser -Lines @($header, ' other  2  Disc  none  x', ' agent  console  1  Active  none  x')) 'any Active row counts'
 
+$activeLines = @($header, ' agent  console  1  Active  none  x')
+Assert-Eq 'Active' (Get-SessionState -Route 'Direct' -QuserLines $null) 'a process already in a Desktop session needs no quser'
+Assert-Eq 'Active' (Get-SessionState -Route 'Direct' -QuserLines @($header)) 'a process already in a Desktop session is not judged by quser'
+Assert-Eq 'Unknown' (Get-SessionState -Route 'Task' -QuserLines $null) 'from session 0 without quser the state is unknown'
+Assert-Eq 'Active' (Get-SessionState -Route 'Task' -QuserLines $activeLines) 'from session 0 quser decides: Active'
+Assert-Eq 'Disconnected' (Get-SessionState -Route 'Task' -QuserLines @($header)) 'from session 0 quser decides: no session'
+
 $text = Format-CheckReport -Verdict $ready
 Assert-Eq 'Resolution: 1024x768' $text[0] 'the check report starts with the resolution'
 Assert-Eq 'Target is ready.' $text[-1] 'a ready report ends with Target is ready.'

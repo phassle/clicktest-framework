@@ -43,12 +43,24 @@ function Get-VersionLine {
     "$($output[0])".Trim()
 }
 
+# A process already in a Desktop session (route Direct) is itself the proof
+# that the desktop is there; quser is only asked from session 0. QuserLines
+# is $null when quser is not installed.
+function Get-SessionState {
+    param([string] $Route, [AllowNull()] [string[]] $QuserLines)
+    if ($Route -eq 'Direct') { return 'Active' }
+    if ($null -eq $QuserLines) { return 'Unknown' }
+    Get-SessionStateFromQuser -Lines $QuserLines
+}
+
 function Get-ReadinessFacts {
-    $sessionState = 'Unknown'
-    if (Get-Command quser -ErrorAction SilentlyContinue) {
+    $route = Get-DesktopRoute -SessionId (Get-Process -Id $PID).SessionId
+    $quserLines = $null
+    if ($route -eq 'Task' -and (Get-Command quser -ErrorAction SilentlyContinue)) {
         # quser exits 1 when there is no session at all.
-        $sessionState = Get-SessionStateFromQuser -Lines @(cmd /c 'quser 2>nul')
+        $quserLines = @(cmd /c 'quser 2>nul')
     }
+    $sessionState = Get-SessionState -Route $route -QuserLines $quserLines
     # CIM needs no desktop handle, unlike System.Windows.Forms.
     $video = Get-CimInstance -ClassName Win32_VideoController | Select-Object -First 1
     [PSCustomObject]@{
