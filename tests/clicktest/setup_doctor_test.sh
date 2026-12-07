@@ -95,7 +95,7 @@ setup() {
 CLICKTEST_SOLUTION=App.sln
 CLICKTEST_PROJECT=tests/App.ClickTests/App.ClickTests.csproj
 CLICKTEST_FILTER=FullyQualifiedName~App.ClickTests
-CLICKTEST_APP_EXE=src/App/bin/Release/net8.0-windows/App.exe
+CLICKTEST_APP_EXE=src/App/bin/Release/net10.0-windows/App.exe
 EOF
   target="ssh://agent@vm-test-01"
   extra_env=()
@@ -117,7 +117,7 @@ assert_eq "0" "$status" "the doctor exits 0 when it ran"
 assert_contains "$out" "OK   os macOS" "names macOS"
 assert_contains "$out" "INFO bash " "reports the bash version"
 assert_contains "$out" "OK   git 2.47.1" "reports git and its version"
-assert_contains "$out" "OK   dotnet 8.0.404" "finds the .NET 8 SDK among several"
+assert_contains "$out" "OK   dotnet 10.0.100" "finds the .NET 10 SDK among several"
 assert_contains "$out" "OK   gh logged in" "reports gh logged in"
 assert_contains "$out" "OK   ssh" "reports ssh"
 assert_contains "$out" "OK   ssh-key" "reports an SSH public key"
@@ -177,7 +177,7 @@ run_doctor
 assert_eq "0" "$status" "the doctor still exits 0 with nothing installed"
 assert_contains "$out" "MISS git" "reports git missing"
 assert_contains "$out" "brew install git" "the git fix is the brew command on a Mac"
-assert_contains "$out" "brew install --cask dotnet-sdk@8" "the dotnet fix is the brew command on a Mac"
+assert_contains "$out" "brew install --cask dotnet-sdk@10" "the dotnet fix is the brew command on a Mac"
 assert_contains "$out" "brew install gh" "the gh fix is the brew command on a Mac"
 assert_contains "$out" "brew install azure-cli" "the az fix is the brew command on a Mac"
 assert_contains "$out" "brew install --cask tailscale" "the tailscale fix is the brew command on a Mac"
@@ -190,7 +190,7 @@ rm -f "$bin/git" "$bin/dotnet" "$bin/gh" "$bin/az" "$bin/tailscale"
 run_doctor
 assert_contains "$out" "OK   os Windows (Git Bash)" "names Windows under Git Bash"
 assert_contains "$out" "winget install --id Git.Git --exact" "the git fix is the winget command on Windows"
-assert_contains "$out" "winget install --id Microsoft.DotNet.SDK.8 --exact" "the dotnet fix is the winget command on Windows"
+assert_contains "$out" "winget install --id Microsoft.DotNet.SDK.10 --exact" "the dotnet fix is the winget command on Windows"
 assert_contains "$out" "winget install --id GitHub.cli --exact" "the gh fix is the winget command on Windows"
 assert_contains "$out" "winget install --id Microsoft.AzureCLI --exact" "the az fix is the winget command on Windows"
 assert_contains "$out" "winget install --id Tailscale.Tailscale --exact" "the tailscale fix is the winget command on Windows"
@@ -218,10 +218,17 @@ assert_not_contains "$out" "$SECRET_ID" "no id from a failed login check"
 assert_not_contains "$out" "$SECRET_IP" "no address from a failed tailscale check"
 
 setup Darwin
-fake dotnet "printf '10.0.100 [/usr/local/share/dotnet/sdk]\n'"
+fake dotnet "printf '11.0.100 [/usr/local/share/dotnet/sdk]\n'"
 run_doctor
-assert_contains "$out" "MISS dotnet 8" "reports a missing .NET 8 SDK when only .NET 10 is there"
+assert_contains "$out" "MISS dotnet 10" "reports a missing .NET 10 SDK when only .NET 11 is there"
 assert_contains "$out" "DOTNET_ROLL_FORWARD=Major" "points at the roll-forward note for a Mac with only a newer SDK"
+
+setup Darwin
+fake dotnet "printf '8.0.404 [/usr/local/share/dotnet/sdk]\n'"
+run_doctor
+assert_contains "$out" "MISS dotnet 10 SDK, found only 8.0.404" "reports a missing .NET 10 SDK when only .NET 8 is there"
+assert_contains "$out" "brew install --cask dotnet-sdk@10" "an older SDK alone: the fix is installing .NET 10"
+assert_not_contains "$out" "DOTNET_ROLL_FORWARD" "an older SDK cannot roll forward"
 
 # --- CLICKTEST_TARGET ---
 
@@ -274,8 +281,8 @@ run_doctor
 assert_contains "$out" "BAD  CLICKTEST_PROJECT" "reports a Click test project that does not exist"
 
 setup Darwin
-mkdir -p "$root/src/App/bin/Release/net8.0-windows"
-touch "$root/src/App/bin/Release/net8.0-windows/App.exe"
+mkdir -p "$root/src/App/bin/Release/net10.0-windows"
+touch "$root/src/App/bin/Release/net10.0-windows/App.exe"
 run_doctor
 assert_contains "$out" "INFO CLICKTEST_APP_EXE built" "reports a built exe"
 assert_contains "$out" "INFO CLICKTEST_APP_ARGS is not set" "a config without CLICKTEST_APP_ARGS is INFO only"
@@ -332,9 +339,9 @@ run_doctor --require local
 assert_eq "0" "$status" "--require local exits 0 when local is ready"
 
 setup MINGW64_NT-10.0-26100
-fake dotnet "printf '10.0.100 [C:/Program Files/dotnet/sdk]\n'"
+fake dotnet "printf '8.0.404 [C:/Program Files/dotnet/sdk]\n'"
 run_doctor --require local
-assert_eq "1" "$status" "--require local exits 1 without the .NET 8 SDK"
+assert_eq "1" "$status" "--require local exits 1 without the .NET 10 SDK"
 
 setup Darwin
 run_doctor --require local
