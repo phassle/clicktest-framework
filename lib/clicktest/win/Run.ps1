@@ -103,10 +103,14 @@ function Invoke-ClicktestRun {
     $evidence = Get-EvidencePaths -SourceDir $SourceDir -RunId $RunId
     New-Item -ItemType Directory -Force -Path $evidence.Full, $runDir | Out-Null
     [Console]::Out.WriteLine("Run ${RunId}: target $Target, commit $(Get-RunIdCommit $RunId).")
+    # So `Clicktest.ps1 stop` can end this engine if its caller goes away.
+    $enginePid = Join-Path $runDir 'engine.pid'
+    Set-Content -LiteralPath $enginePid -Value $PID -NoNewline
     try {
         $code = Invoke-RunSteps -SourceDir $SourceDir -Target $Target -Config $config -Options $options `
             -RunId $RunId -Caller $Caller -RunsDir $runsDir -RunDir $runDir -Evidence $evidence -LockPath (Join-Path $Root 'lock.txt')
     } finally {
+        Remove-Item -LiteralPath $enginePid -Force -ErrorAction SilentlyContinue
         $insideRunDir = [IO.Path]::GetFullPath($SourceDir).StartsWith([IO.Path]::GetFullPath($runDir), [StringComparison]::OrdinalIgnoreCase)
         if (-not $insideRunDir) { Remove-Item -LiteralPath $runDir -Recurse -Force -ErrorAction SilentlyContinue }
     }

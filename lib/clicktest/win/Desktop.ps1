@@ -70,10 +70,19 @@ function Read-StepPid {
     if ($text -match '^\d+$') { [int]$text } else { $null }
 }
 
+function Stop-ProcessTree {
+    param([int] $Id)
+    if ($env:OS -eq 'Windows_NT') { cmd /c "taskkill /PID $Id /T /F >nul 2>&1" }
+    else { Stop-Process -Id $Id -Force -ErrorAction SilentlyContinue }
+}
+
 function Remove-DesktopTask {
     param([string] $TaskName)
-    & schtasks.exe /end /tn $TaskName 2>&1 | Out-Null
-    & schtasks.exe /delete /tn $TaskName /f 2>&1 | Out-Null
+    if (-not (Get-Command schtasks.exe -ErrorAction SilentlyContinue)) { return }
+    # Through cmd: a missing task writes to stderr, which 5.1 turns into an
+    # error under ErrorActionPreference Stop.
+    cmd /c "schtasks /end /tn $TaskName >nul 2>&1"
+    cmd /c "schtasks /delete /tn $TaskName /f >nul 2>&1"
 }
 
 # Returns $false when the runner could not be started.
@@ -139,11 +148,16 @@ function Invoke-Step {
             $shot = @{ Screenshot = $ScreenshotOnTimeout }
             $null = Invoke-Step -WorkDir $WorkDir -Name "$Name-shot" -Job $shot -TimeoutSeconds 30 -Route $Route -TaskName "$TaskName-shot"
         }
-        $stepPid = Read-StepPid -PidFile $Job.PidFile
-        if ($stepPid) { cmd /c "taskkill /PID $stepPid /T /F >nul 2>&1" }
         [PSCustomObject]@{ TimedOut = $true; ExitText = $null }
     } finally {
+        # Whatever ended the wait (a timeout, Ctrl-C), no step outlives it.
+        # The pid file goes too, so a reused pid is never killed later.
+        if (-not (Test-Path -LiteralPath $Job.ExitFile)) {
+            $stepPid = Read-StepPid -PidFile $Job.PidFile
+            if ($stepPid) { Stop-ProcessTree -Id $stepPid }
+        }
         if ($Route -eq 'Task') { Remove-DesktopTask -TaskName $TaskName }
+        Remove-Item -LiteralPath $Job.PidFile -Force -ErrorAction SilentlyContinue
     }
 }
 

@@ -62,6 +62,11 @@ echo "ssh $*" >> "$FAKE_LOG"
 [[ -n "${FAKE_SSH_EXIT:-}" ]] && exit "$FAKE_SSH_EXIT"
 case "$*" in
   *"tar -xf"*) cat > /dev/null ;;
+  *"Clicktest.ps1' stop"*) exit 0 ;;
+  *"Clicktest.ps1' run"*)
+    # FAKE_INTERRUPT: the caller presses Ctrl-C during the run.
+    if [[ -n "${FAKE_INTERRUPT:-}" ]]; then kill -INT "$PPID"; exit 130; fi
+    echo "Evidence: evidence/from-engine"; exit "${FAKE_ENGINE_EXIT:-0}" ;;
   *Clicktest.ps1*) echo "Evidence: evidence/from-engine"; exit "${FAKE_ENGINE_EXIT:-0}" ;;
 esac
 exit 0
@@ -132,6 +137,15 @@ check "the Evidence is copied back" contains "$calls" "scp -o BatchMode=yes -o C
 check "the Evidence lands in evidence/<run-id>" [ -f "$repo/evidence/$run_id/output.log" ]
 check "the run folder is removed" contains "$calls" "Remove-Item -Recurse -Force 'C:/clicktest/runs/$run_id'"
 check "the engine's Evidence line stays the last line" [ "$(tail -1 <<< "$out")" == "Evidence: evidence/from-engine" ]
+check "a run that ends normally needs no stop" bash -c '[[ "$1" != *"Clicktest.ps1'"'"' stop"* ]]' _ "$calls"
+
+CLICKTEST_ENGINE=ps FAKE_INTERRUPT=1 run_clicktest run --target ssh://agent@host
+run_id="$(sed -n "s#.*-RunId '\\([^']*\\)'.*#\\1#p" <<< "$calls" | head -1)"
+check "Ctrl-C during a run exits 130" [ "$status" -eq 130 ]
+check "it stops the run on the Target" \
+  contains "$calls" "-File 'C:/clicktest/runs/$run_id/src/lib/clicktest/win/Clicktest.ps1' stop -RunId '$run_id'"
+check "and removes its run folder" contains "$(tail -1 <<< "$calls")" "Remove-Item -Recurse -Force 'C:/clicktest/runs/$run_id'"
+check "it says what it does" contains "$out" "Interrupted: stopping run $run_id on the Target."
 
 CLICKTEST_ENGINE=ps FAKE_SSH_EXIT=255 run_clicktest run --target ssh://agent@host
 check "an unreachable Target is exit 3" [ "$status" -eq 3 ]

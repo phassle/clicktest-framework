@@ -2,6 +2,7 @@
 #   Clicktest.ps1 check [-Target <address>]
 #   Clicktest.ps1 run -SourceDir <folder> [-Target <address>] [-Timeout <seconds>]
 #                 [-Wait <minutes>] [-RunId <id>] [-Caller <user@host>]
+#   Clicktest.ps1 stop -RunId <id>     ends an interrupted run on this machine
 # The bash `clicktest` calls it, directly for local and over SSH for ssh://.
 # -Target only names the Target in messages. Exit codes: see Run.ps1.
 param(
@@ -27,8 +28,16 @@ switch ($Command) {
         }
         $code = Invoke-ClicktestRun -SourceDir $SourceDir -Target $Target -Timeout $Timeout -Wait $Wait -RunId $RunId -Caller $Caller
     }
+    'stop' {
+        if (-not $RunId) {
+            [Console]::Error.WriteLine('Clicktest.ps1 stop needs -RunId.')
+            exit 5
+        }
+        Stop-Run -Root 'C:/clicktest' -RunId $RunId
+        $code = 0
+    }
     default {
-        [Console]::Error.WriteLine("Unknown command '$Command'. Usage: Clicktest.ps1 <check|run> -SourceDir <folder> [-Timeout <seconds>] [-Wait <minutes>]")
+        [Console]::Error.WriteLine("Unknown command '$Command'. Usage: Clicktest.ps1 <check|run|stop> -SourceDir <folder> [-Timeout <seconds>] [-Wait <minutes>]")
         exit 5
     }
 }

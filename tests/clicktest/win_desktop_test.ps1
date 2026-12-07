@@ -45,15 +45,17 @@ try {
     Assert-True ((Get-Content -LiteralPath $job.OutputLog -Raw) -like '*clicktest-no-such-program*') 'the log says what could not start'
 
     if ($env:OS -eq 'Windows_NT') {
-        $job.Commands = @(, @($shell, '-NoProfile', '-Command', 'Write-Output started; Start-Sleep -Seconds 120'))
+        $childPidFile = Join-Path $work 'child.pid'
+        $job.Commands = @(, @($shell, '-NoProfile', '-Command', "Set-Content -LiteralPath $childPidFile -Value `$PID; Write-Output started; Start-Sleep -Seconds 120"))
         $job.OutputLog = Join-Path $work 'five.log'
         $watch = [Diagnostics.Stopwatch]::StartNew()
         $result = Invoke-Step -WorkDir $work -Name 'five' -Job $job -TimeoutSeconds 3 -Route 'Direct'
         Assert-True $result.TimedOut 'a step that runs over its time times out'
         Assert-True ($watch.Elapsed.TotalSeconds -lt 30) 'the timeout does not wait for the step'
-        $stepPid = [int](Get-Content -LiteralPath (Join-Path $work 'five.pid'))
+        $childPid = [int](Get-Content -LiteralPath $childPidFile)
         Start-Sleep -Seconds 1
-        Assert-True ($null -eq (Get-Process -Id $stepPid -ErrorAction SilentlyContinue)) 'the timed-out step is killed'
+        Assert-True ($null -eq (Get-Process -Id $childPid -ErrorAction SilentlyContinue)) 'the timed-out step is killed, with its children'
+        Assert-True (-not (Test-Path -LiteralPath (Join-Path $work 'five.pid'))) 'its pid file is removed'
         Assert-True ((Get-Content -LiteralPath $job.OutputLog -Raw) -like '*started*') 'what the step wrote before the timeout is kept'
     }
 } finally {

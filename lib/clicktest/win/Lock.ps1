@@ -119,18 +119,27 @@ function Exit-RunLock {
     if ($record -and $record.RunId -eq $RunId) { Remove-Item -LiteralPath $LockPath -Force -ErrorAction SilentlyContinue }
 }
 
-# Kills the stale run's process trees, then ends and deletes its tasks.
-# schtasks /end alone does not reach dotnet and testhost under the task.
-# pid.txt is where a bash engine run keeps its pid.
+# Kills the run's process trees (its engine and steps), then ends and
+# deletes its tasks. schtasks /end alone does not reach dotnet and testhost
+# under the task. pid.txt is where a bash engine run keeps its pid.
 function Stop-StaleRun {
     param([string] $RunsDir, [string] $RunId)
     $runDir = Join-Path $RunsDir $RunId
     $pidFiles = @(Get-ChildItem -LiteralPath $runDir -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '*.pid' -or $_.Name -eq 'pid.txt' })
     foreach ($file in $pidFiles) {
-        $id = "$(Get-Content -LiteralPath $file.FullName -ErrorAction SilentlyContinue)".Trim()
-        if ($id -match '^\d+$') { cmd /c "taskkill /PID $id /T /F >nul 2>&1" }
+        $id = Read-StepPid -PidFile $file.FullName
+        if ($id -and $id -ne $PID) { Stop-ProcessTree -Id $id }
+        Remove-Item -LiteralPath $file.FullName -Force -ErrorAction SilentlyContinue
     }
     foreach ($task in "clicktest-$RunId", "clicktest-$RunId-shot") { Remove-DesktopTask -TaskName $task }
+}
+
+# `Clicktest.ps1 stop`: ends an interrupted run from outside it. Safe to
+# call twice, and after the run has finished.
+function Stop-Run {
+    param([Parameter(Mandatory = $true)] [string] $Root, [Parameter(Mandatory = $true)] [string] $RunId)
+    Stop-StaleRun -RunsDir (Join-Path $Root 'runs') -RunId $RunId
+    Exit-RunLock -LockPath (Join-Path $Root 'lock.txt') -RunId $RunId
 }
 
 # Deletes run folders older than 24 hours, except the spared run ids.

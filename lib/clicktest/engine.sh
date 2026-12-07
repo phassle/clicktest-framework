@@ -89,6 +89,16 @@ _engine_ps_ssh_run() {
   local src="$run_dir/src"
   local evidence_dir="$repo_dir/evidence/$run_id"
 
+  # Until the run ends normally, any exit (Ctrl-C, a killed client) stops it
+  # on the Target, so it does not hold the lock until it goes stale. The
+  # trap reads globals: whether it still sees locals differs by bash version.
+  _ENGINE_PS_TARGET="$target"
+  _ENGINE_PS_RUN_ID="$run_id"
+  _ENGINE_PS_RUN_DIR="$run_dir"
+  trap '_engine_ps_stop_run' EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+
   local status=255
   if ssh_exec "$target" "New-Item -ItemType Directory -Force -Path '$src' | Out-Null" >/dev/null &&
     (git -C "$repo_dir" archive --format=tar "$commit" | ssh_send_archive "$target" "$src"); then
@@ -98,6 +108,7 @@ _engine_ps_ssh_run() {
     scp_fetch_evidence "$target" "$src/evidence/$run_id" "$repo_dir/evidence/" >/dev/null 2>&1 || true
   fi
   ssh_exec "$target" "Remove-Item -Recurse -Force '$run_dir' -ErrorAction SilentlyContinue" >/dev/null 2>&1 || true
+  trap - EXIT INT TERM
 
   # 0 to 6 come from the engine; anything else is ssh failing.
   if [[ "$status" -gt 6 ]]; then
@@ -108,6 +119,17 @@ _engine_ps_ssh_run() {
     exit 3
   fi
   exit "$status"
+}
+
+# _engine_ps_stop_run
+# The EXIT trap of an ssh:// run: ends the run's engine, steps and tasks and
+# releases its lock (Clicktest.ps1 stop), then removes its run folder.
+_engine_ps_stop_run() {
+  trap '' INT TERM
+  echo "Interrupted: stopping run $_ENGINE_PS_RUN_ID on the Target." >&2
+  local engine="$_ENGINE_PS_RUN_DIR/src/lib/clicktest/win/Clicktest.ps1"
+  ssh_exec "$_ENGINE_PS_TARGET" "if (Test-Path '$engine') { powershell -NoProfile -ExecutionPolicy Bypass -File '$engine' stop -RunId '$_ENGINE_PS_RUN_ID' }" >/dev/null 2>&1 || true
+  ssh_exec "$_ENGINE_PS_TARGET" "Remove-Item -Recurse -Force '$_ENGINE_PS_RUN_DIR' -ErrorAction SilentlyContinue" >/dev/null 2>&1 || true
 }
 
 # _engine_ps_environment
