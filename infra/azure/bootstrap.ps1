@@ -114,14 +114,9 @@ $disconnectScript = Join-Path $clicktestDir 'disconnect-to-console.ps1'
 # Reconnects the current user's active session onto the physical console, so
 # that closing the Remote Desktop window disconnects Remote Desktop without
 # leaving the Desktop session locked. Runs standalone, from a desktop
-# shortcut, long after bootstrap, on a machine with no repo checkout to
-# dot-source from -- so Get-ActiveSessionId below is a copy, not a
-# reference. It must stay byte-identical to the same-named function in
-# lib/clicktest/restore_judge.ps1 (which is unit-tested, see
-# tests/clicktest/restore_judge_test.ps1); this bootstrap script cannot
-# unit-test it the same way, since it never runs except on a real Windows
-# machine, so tests/azure/bootstrap_disconnect_script_test.ps1 instead pins
-# this copy and the original to stay identical.
+# shortcut, long after bootstrap, on a machine with no repo checkout.
+# tests/azure/bootstrap_disconnect_script_test.ps1 takes Get-ActiveSessionId
+# out of this file and unit-tests it.
 function Get-ActiveSessionId {
     param([AllowNull()] [string[]] $QuserLines)
 

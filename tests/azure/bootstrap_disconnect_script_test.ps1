@@ -1,60 +1,28 @@
-# Pins infra/azure/bootstrap.ps1's embedded copy of Get-ActiveSessionId
-# (written out as the "Disconnect to console" shortcut's script, run
-# standalone on the Target long after bootstrap -- see the comment above it)
-# to stay byte-identical to the tested original in
-# lib/clicktest/restore_judge.ps1. bootstrap.ps1 itself cannot be unit-tested
-# the normal way (it only runs for real against a fresh Windows machine), so
-# this is the cheaper alternative: if the two functions ever drift apart,
-# this fails instead of the drift going unnoticed until someone's Remote
-# Desktop session is left locked. No Pester (not installed); a small
-# hand-rolled assertion harness, the same pattern as restore_judge_test.ps1.
-# Run with:
+# Unit tests for Get-ActiveSessionId in infra/azure/bootstrap.ps1: the
+# function the "Disconnect to console" shortcut's script uses to find the
+# session to move to the console. bootstrap.ps1 only runs for real on a fresh
+# Windows machine, so the function is taken out of its text and tested here.
 #   pwsh -NoProfile -File tests/azure/bootstrap_disconnect_script_test.ps1
 $ErrorActionPreference = 'Stop'
-$here = Split-Path -Parent $MyInvocation.MyCommand.Path
-$repoRoot = Split-Path -Parent (Split-Path -Parent $here)
+$repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+. (Join-Path $repoRoot 'tests/clicktest/win_assert.ps1')
 
-$script:testsRun = 0
-$script:failures = 0
+# The declaration's closing brace is the first line that is just "}".
+$text = Get-Content -LiteralPath (Join-Path $repoRoot 'infra/azure/bootstrap.ps1') -Raw
+$start = $text.IndexOf('function Get-ActiveSessionId {')
+if ($start -lt 0) { throw "No 'function Get-ActiveSessionId {' in infra/azure/bootstrap.ps1" }
+$end = $text.IndexOf("`n}", $start)
+Invoke-Expression $text.Substring($start, $end - $start + 2)
 
-function Assert-True {
-    param([bool] $Condition, [string] $Message)
-    $script:testsRun++
-    if ($Condition) {
-        Write-Output "PASS: $Message"
-    } else {
-        Write-Output "FAIL: $Message"
-        $script:failures++
-    }
-}
+$header = ' USERNAME              SESSIONNAME        ID  STATE   IDLE TIME  LOGON TIME'
+Assert-Eq '1' (Get-ActiveSessionId -QuserLines @($header, '>agent                 console             1  Active      .     12/2/2026 9:00 AM')) 'the Active console session'
+Assert-Eq '2' (Get-ActiveSessionId -QuserLines @($header, '>agent                 rdp-tcp#12          2  Active      .     12/2/2026 9:00 AM')) 'the Active Remote Desktop session'
+Assert-Eq $null (Get-ActiveSessionId -QuserLines @($header, ' agent                                     2  Disc        .     12/2/2026 9:00 AM')) 'nothing when every session is disconnected'
+Assert-Eq '3' (Get-ActiveSessionId -QuserLines @($header,
+        ' otheruser                                 1  Disc        .     12/1/2026 8:00 AM',
+        '>agent                 rdp-tcp#5           3  Active      .     12/2/2026 9:00 AM')) 'the Active row, after a disconnected one'
+Assert-Eq $null (Get-ActiveSessionId -QuserLines @()) 'nothing when quser printed nothing'
+Assert-Eq $null (Get-ActiveSessionId -QuserLines $null) 'nothing for $null'
+Assert-Eq $null (Get-ActiveSessionId -QuserLines @($header)) 'nothing for a header alone'
 
-# Extracts the text of "function Get-ActiveSessionId { ... }" (the whole
-# declaration, matching braces assumed not to nest inside it -- true of both
-# copies today) out of a file's raw text.
-function Get-FunctionText {
-    param([string] $Path)
-
-    $text = Get-Content -Path $Path -Raw
-    $start = $text.IndexOf('function Get-ActiveSessionId {')
-    if ($start -lt 0) {
-        throw "No 'function Get-ActiveSessionId {' found in $Path"
-    }
-    $end = $text.IndexOf("`n}", $start)
-    if ($end -lt 0) {
-        throw "No closing brace found for Get-ActiveSessionId in $Path"
-    }
-    return $text.Substring($start, $end - $start + 2)
-}
-
-$originalPath = Join-Path $repoRoot 'lib/clicktest/restore_judge.ps1'
-$bootstrapPath = Join-Path $repoRoot 'infra/azure/bootstrap.ps1'
-
-$originalText = Get-FunctionText -Path $originalPath
-$bootstrapText = Get-FunctionText -Path $bootstrapPath
-
-Assert-True ($originalText -ceq $bootstrapText) `
-    "infra/azure/bootstrap.ps1's embedded Get-ActiveSessionId is byte-identical to lib/clicktest/restore_judge.ps1's"
-
-Write-Output ''
-Write-Output "$script:testsRun tests, $script:failures failures"
-if ($script:failures -gt 0) { exit 1 } else { exit 0 }
+Complete-Tests
