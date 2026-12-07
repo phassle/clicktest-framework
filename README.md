@@ -159,7 +159,7 @@ flowchart LR
 
 ## What the reviewer sees
 
-On each pull request, one comment, **Acceptance Scenarios (BDD) for Spec #&lt;n&gt;**, shows the result per Scenario with its screenshot. It is updated on every push. The same Scenarios, each beside its screenshot, are on one page, `evidence.html`, in the run's Evidence artifact ([#69](https://github.com/phassle/App-QA-POC/issues/69)).
+On each pull request, one comment, **Acceptance Scenarios (BDD) for Spec #&lt;n&gt;**, shows the result per Scenario with its screenshot. It is updated on every push. The same Scenarios, each beside its screenshot, are on one page, `evidence.html`, in the run's Evidence artifact ([#69](https://github.com/phassle/App-QA-POC/issues/69)). A pull request linked to no Spec gets a short comment with the Click test totals instead, and no page.
 
 | Scenario | Given / When / Then | Result | Evidence |
 |---|---|---|---|

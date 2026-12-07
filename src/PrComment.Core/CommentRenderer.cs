@@ -14,7 +14,60 @@ namespace PrComment.Core;
 /// </summary>
 public static class CommentRenderer
 {
-    public static string MarkerFor(int specNumber) => $"<!-- clicktest-scenario-report: spec-{specNumber} -->";
+    /// <summary>
+    /// What every report comment's marker starts with. The PR's one comment
+    /// is found by this prefix, so a no-Spec comment replaces an earlier
+    /// Scenario table, and a Scenario table replaces an earlier no-Spec
+    /// comment, instead of the PR collecting both.
+    /// </summary>
+    public const string MarkerPrefix = "<!-- clicktest-scenario-report:";
+
+    public static string MarkerFor(int specNumber) => $"{MarkerPrefix} spec-{specNumber} -->";
+
+    public const string NoSpecMarker = MarkerPrefix + " no-spec -->";
+
+    /// <summary>
+    /// Why a pull request has no Scenario results, and how to give it some.
+    /// One line: PrComment prints it as is, and the no-Spec comment carries it.
+    /// </summary>
+    public const string NoSpecMessage =
+        "No Spec is linked to this pull request, so there are no Scenario results. " +
+        "To link one, mention the Spec or one of its tickets as #N in the pull request's title or body.";
+
+    /// <summary>
+    /// The comment for a pull request that touches no Spec (docs, cleanup,
+    /// infra): no Scenario table, the Click test totals when there is a test
+    /// report, and the Evidence link when there is one.
+    /// </summary>
+    public static string RenderNoSpec(IReadOnlyList<TrxTestResult>? testResults, string? evidenceUrl)
+    {
+        var builder = new StringBuilder();
+        builder.AppendLine(NoSpecMarker);
+        builder.AppendLine("### Click test results");
+        builder.AppendLine();
+        builder.AppendLine(NoSpecMessage);
+
+        var details = new List<string>();
+        if (testResults is not null)
+        {
+            var passed = testResults.Count(r => r.Passed);
+            var failed = testResults.Count(r => string.Equals(r.Outcome, "Failed", StringComparison.OrdinalIgnoreCase));
+            details.Add($"Click tests: {passed} passed, {failed} failed.");
+        }
+
+        if (!string.IsNullOrEmpty(evidenceUrl))
+        {
+            details.Add($"[Evidence]({evidenceUrl})");
+        }
+
+        if (details.Count > 0)
+        {
+            builder.AppendLine();
+            builder.AppendLine(string.Join(" ", details));
+        }
+
+        return builder.ToString();
+    }
 
     /// <param name="screenshotUrl">
     /// Issue #69: where each Scenario's screenshot can be read from (the pull
