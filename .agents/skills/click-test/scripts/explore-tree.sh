@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# explore-tree.sh: dumps the UI Automation tree of the app window started by
-# explore-app.sh start -- control type, name, AutomationId, state and bounds
-# for every element (Spec #40, user story 18) -- prints it, and brings the
-# text file back to the caller's own checkout.
+# explore-tree.sh: prints the UI Automation tree of the app started by
+# explore-app.sh start (control type, name, AutomationId, enabled state and
+# bounds for every element) and copies the text file to this checkout.
 #
 # Usage: explore-tree.sh [--out <path>]
-# --out defaults to ./explore-tree.txt in the repo root.
+# --out defaults to explore-tree.txt in the repo root.
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=_bootstrap.sh

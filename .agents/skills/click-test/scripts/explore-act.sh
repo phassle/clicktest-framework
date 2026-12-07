@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# explore-act.sh: clicks, types into or reads a value from one element of
-# the app window started by explore-app.sh start, found by its AutomationId
-# (Spec #40, user story 19).
+# explore-act.sh: clicks, types into or reads one element of the app started
+# by explore-app.sh start, found by its AutomationId.
 #
 # Usage: explore-act.sh --id <AutomationId> --action click|type|read [--text <value>]
-# --text is required (and may be empty, pass --text '') for the "type" action.
+# --text is required for the "type" action and cannot be empty.
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=_bootstrap.sh
@@ -32,8 +31,6 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-# cmd_explore_act requires --text for the "type" action; an explicitly empty
-# value (--text '') is indistinguishable here from an omitted one, so an
-# empty search is better typed via explore-tree.sh/explore-app.sh's own
-# --today-style flags than through this script. See known-limitations.md.
+# An empty --text '' looks the same here as no --text, so "type" cannot
+# clear a field.
 cmd_explore_act "$id_flag" "$action_flag" "$text_flag" "$CLICKTEST_REPO_ROOT"

@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
-# clicktest: the Run command (Spec issue #40, "The Run command"; tickets #42,
-# #43, #44, #45, #50). The caller's side is bash; the steps on the Target are
-# PowerShell, under lib/clicktest/. `check`, `run` (both `local` and
-# `ssh://` modes) and `restore` are all implemented, with the queue/lock
-# across several agents on one Target (ticket #50) in lib/clicktest/lock.sh.
+# clicktest: the Run command. It checks, runs and restores a Target ("local"
+# or "ssh://user@host[:port]"). This side is bash. The steps on the Target
+# are PowerShell. Both live in lib/clicktest/.
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -40,7 +38,8 @@ Subcommands:
             --force.
 
 The Target comes from --target, falling back to the CLICKTEST_TARGET
-environment variable. There is no default and no configuration file.
+environment variable. There is no default. What is built and tested is
+named in clicktest.config, beside this script.
 
 --timeout is only used by 'run': the whole-run limit in seconds, 600 (10
 minutes) by default.

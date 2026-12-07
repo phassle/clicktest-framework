@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
-# The `clicktest check` subcommand: the Readiness check (read-only). Requires
-# common.sh (validate_address, resolve_target) to already be sourced, and
-# CLICKTEST_LIB_DIR to point at this directory.
+# `clicktest check`: the Readiness check. Read-only. Needs common.sh sourced
+# and CLICKTEST_LIB_DIR set.
 
 # parse_readiness_report TEXT
-# Parses the READY=/RESOLUTION=/REASON= lines that Format-ReadinessReport
-# (lib/clicktest/judge.ps1) prints, into the globals READINESS_READY
-# ("true"/"false"), READINESS_RESOLUTION and the array READINESS_REASONS.
-# Fails when no READY= line is found, e.g. the probe crashed before judging.
+# Reads the READY=, RESOLUTION= and REASON= lines that judge.ps1 prints into
+# READINESS_READY ("true"/"false"), READINESS_RESOLUTION and the array
+# READINESS_REASONS. Fails when there is no READY= line.
 parse_readiness_report() {
   local text="$1"
   READINESS_READY=""
@@ -26,12 +24,8 @@ parse_readiness_report() {
 }
 
 # run_probe TARGET
-# Runs the Readiness probe (lib/clicktest/judge.ps1 + lib/clicktest/probe.ps1)
-# against TARGET ("local" or "ssh://user@host[:port]") and prints its report
-# on success, via common.sh's ssh_exec_script (the one place that touches
-# ssh/pwsh). cmd_check's tests override this function, so everything else in
-# this file is tested without ssh or pwsh (see tests/clicktest/check_test.sh).
-# Needs a real Target to verify for real.
+# Sends judge.ps1 followed by probe.ps1 to TARGET as one script and prints the
+# report. Tests replace this function.
 run_probe() {
   local target="$1"
   local probe_script
@@ -40,12 +34,8 @@ run_probe() {
 }
 
 # cmd_check TARGET_FLAG
-# Implements `clicktest check`: resolves the Target, runs the Readiness
-# probe, and reports the verdict. Exit codes, per the Spec:
-#   0  the Target is ready
-#   3  the Target is not ready, or could not be reached
-#   5  the call itself is wrong (bad address; resolve_target handles the
-#      "no Target given" case and exits 5 itself)
+# Exits 0 when the Target is ready, 3 when it is not ready or cannot be
+# reached, 5 when the call is wrong.
 cmd_check() {
   local target
   target="$(resolve_target "$1")" || exit $?
@@ -56,8 +46,7 @@ cmd_check() {
   fi
 
   # The probe exits non-zero both when the Target is not ready and when it
-  # cannot be reached. The report tells them apart: a Target that answered
-  # with a report was reached.
+  # cannot be reached. Only a Target that was reached prints a report.
   local report probe_status=0
   report="$(run_probe "$target")" || probe_status=$?
 

@@ -1,17 +1,14 @@
 #!/usr/bin/env bash
-# explore-app.sh: starts and stops the app with a given start state (Spec
-# #40, user story 16). The only one of the four explore scripts with two
-# subcommands, because starting and stopping share one piece of state (the
-# running process) that the other three scripts (explore-screenshot.sh,
-# explore-tree.sh, explore-act.sh) read but never change.
+# explore-app.sh: starts and stops the app with a given start state. The
+# other explore scripts act on the app this one started.
 #
 # Usage:
 #   explore-app.sh start --database <path> [--today <YYYY-MM-DD>] [--target <local|ssh://user@host[:port]>]
-#   explore-app.sh stop [--target <local|ssh://user@host[:port]>]
+#   explore-app.sh stop
 #
 # --database is relative to the repo root (e.g. fixtures/front-desk/front-desk.db).
-# --target falls back to CLICKTEST_TARGET, the same as the top-level `clicktest`.
-# "stop" needs no flags beyond --target: it acts on whatever "start" recorded.
+# --target falls back to CLICKTEST_TARGET, like the top-level `clicktest`.
+# "stop" acts on the Target that "start" recorded, whatever --target says.
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=_bootstrap.sh

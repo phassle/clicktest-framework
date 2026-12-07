@@ -1,17 +1,6 @@
-# Gathers `quser` on the Target and, if an Active session is found, moves it
-# onto the physical console with `tscon.exe ... /dest:console` (ticket #26's
-# decision). Windows-only (quser, tscon.exe), so this cannot be unit-tested
-# on a Mac; see restore_judge.ps1 and tests/clicktest/restore_judge_test.ps1
-# for the part that is. This script is sent to the Target as-is (concatenated
-# after restore_judge.ps1, so Get-ActiveSessionId is already defined) by
-# lib/clicktest/restore.sh's move_session_to_console, and prints only a
-# single MOVE= line on stdout.
-#
-# NEEDS A TARGET TO VERIFY: this has not yet been run against a real Target
-# with a genuinely disconnected Remote Desktop session -- see
-# docs/adr/0003-run-over-ssh.md's "Restore command" section, which marks this
-# as pending live proof, and the written steps in
-# infra/azure/HUMAN-CHECKLIST-44.md.
+# Runs quser on the Target and moves the Active session, if any, to the
+# console with tscon.exe. Windows-only. restore.sh sends it after
+# restore_judge.ps1, which defines Get-ActiveSessionId. Prints one MOVE= line.
 $ErrorActionPreference = 'Stop'
 
 $quserLines = quser 2>$null

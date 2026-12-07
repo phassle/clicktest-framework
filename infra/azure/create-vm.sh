@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
-# Creates a Windows 11 machine in Azure as a test environment for click tests.
-# The result is an address of the form ssh://<ADMIN_USER>@<host>. The tests and
-# the skills only need the address, not how the machine is reached.
+# Creates a Windows machine in Azure to use as a Target for Click tests:
+# Windows Server by default, Windows 11 with a confirmed licence (see below).
+# Prints the Target's address, ssh://<ADMIN_USER>@<host>.
 #
-# How the machine is reached is chosen with ACCESS:
-#   tailscale   The machine joins your Tailscale network. No port is opened to
-#               the internet. Requires TS_AUTHKEY, a key from your own network's
-#               admin console (Settings > Keys). The key decides which network
-#               the machine joins.
-#   public-ip   No Tailscale. SSH is opened to the internet, but only from the
-#               address in ALLOWED_SSH_SOURCE, for example the office IP or your own.
+# ACCESS chooses how the machine is reached:
+#   tailscale   (default) The machine joins your Tailscale network and no port
+#               is opened to the internet. Needs TS_AUTHKEY, a key from your
+#               Tailscale admin console (Settings > Keys).
+#   public-ip   SSH is opened to the internet, but only from the address or
+#               range in ALLOWED_SSH_SOURCE, for example the office IP.
 #
 # Examples:
 #   az login
@@ -18,9 +17,8 @@
 #   VM_NUMBER=02 TS_AUTHKEY=tskey-auth-... ./create-vm.sh             # vm-appqapoc-02
 #   ACCESS=public-ip ALLOWED_SSH_SOURCE=203.0.113.7 ./create-vm.sh
 #
-# No secrets are stored in the repo. The subscription, the Tailscale key and the
-# allowed address are given as environment variables, and the password is
-# generated at random and shown once.
+# No secrets are stored in the repo. They come from environment variables,
+# and the password is generated at random and shown once.
 #
 # Delete everything again:
 #   az group delete --name rg-appqapoc --subscription "$SUBSCRIPTION"
@@ -30,7 +28,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/reject-open-ssh-source.sh
 source "$here/lib/reject-open-ssh-source.sh"
 
-# Name or id of the subscription. Not written here, so it stays out of the repo.
+# No default, so the subscription stays out of the repo.
 : "${SUBSCRIPTION:?Set SUBSCRIPTION to the name or id of the Azure subscription}"
 RESOURCE_GROUP="${RESOURCE_GROUP:-rg-appqapoc}"
 LOCATION="${LOCATION:-swedencentral}"
@@ -43,16 +41,11 @@ ACCESS="${ACCESS:-tailscale}" # tailscale or public-ip
 SSH_PUBLIC_KEY_FILE="${SSH_PUBLIC_KEY_FILE:-$HOME/.ssh/id_rsa.pub}"
 SHUTDOWN_TIME_UTC="${SHUTDOWN_TIME_UTC:-1800}" # shuts down every evening, 19:00 Swedish winter time
 
-# Windows 11 Enterprise in Azure needs a qualifying per-user client licence
-# (Multitenant Hosting Rights: Microsoft 365 E3/E5, Windows Enterprise E3/E5
-# or Windows VDA E3/E5 -- see docs/research/windows-licence.md
-# and infra/azure/HUMAN-CHECKLIST.md). Confirm that
-# licence is held for this subscription, by a real person accountable for it,
-# before setting WINDOWS11_LICENSE_CONFIRMED=true. The default below needs no
-# licence at all: Windows Server with the Desktop Experience installation
-# option, per the Spec ("The Target": "Windows Server with Desktop Experience
-# fallback when no qualifying licence"). license_args stays empty for it,
-# since --license-type is only for Windows_Client/Windows_Server attestations.
+# Windows 11 Enterprise in Azure needs a qualifying per-user licence (see
+# docs/research/windows-licence.md and infra/azure/HUMAN-CHECKLIST.md). Set
+# WINDOWS11_LICENSE_CONFIRMED=true only when a person has confirmed that the
+# licence is held. The default, Windows Server with Desktop Experience, needs
+# none, so no --license-type is passed for it.
 WINDOWS11_LICENSE_CONFIRMED="${WINDOWS11_LICENSE_CONFIRMED:-false}"
 if [[ "$WINDOWS11_LICENSE_CONFIRMED" == "true" ]]; then
   IMAGE="${IMAGE:-MicrosoftWindowsDesktop:windows-11:win11-24h2-ent:latest}"
@@ -60,12 +53,10 @@ if [[ "$WINDOWS11_LICENSE_CONFIRMED" == "true" ]]; then
   license_args=(--license-type "$LICENSE_TYPE")
   image_list_skus_hint="az vm image list-skus -l \$LOCATION -p MicrosoftWindowsDesktop -f windows-11 -o table"
 else
-  # Desktop Experience (GUI), not a "-core-" SKU: Server Core has no desktop
-  # shell and cannot run the front desk app or UI Automation. NEEDS A PERSON
-  # TO VERIFY: confirm this exact image name exists in $LOCATION (the image
-  # existence check below does that at run time) and that UI Automation
-  # behaves the same as on Windows 11, per the Readiness check and the real
-  # Click tests, before relying on it (docs/research/windows-licence.md).
+  # Desktop Experience, not a "-core-" SKU: Server Core has no desktop and
+  # cannot run the app or UI Automation. Before relying on this image, use
+  # the Readiness check and the Click tests to confirm that UI Automation
+  # behaves as on Windows 11.
   IMAGE="${IMAGE:-MicrosoftWindowsServer:WindowsServer:2022-datacenter-azure-edition:latest}"
   license_args=()
   image_list_skus_hint="az vm image list-skus -l \$LOCATION -p MicrosoftWindowsServer -f WindowsServer -o table"

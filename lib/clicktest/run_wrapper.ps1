@@ -1,16 +1,12 @@
-# The scheduled task's action for `clicktest run`'s test step (ticket #43).
-# Rendered by lib/clicktest/run.sh (token substitution via render_template),
-# written to the Target, then run by a per-run scheduled task created with
-# "run only when user is logged on" (InteractiveToken) and no elevation --
-# only a task running this way can reach the Desktop session a Click test
-# needs (see docs/research/desktop-session-over-ssh.md). It writes its own
-# pid (so a timeout can taskkill the right process tree), the dotnet test
-# output, and finally its own exit code, so lib/clicktest/run.sh can wait for
-# the exit-code file and read the result without a live pipe back over SSH.
-# {{PROJECT_PATH}} names the Click test project directly, not the solution
-# (ticket 47, found live): a solution-level `dotnet test` runs every test
-# project as its own vstest invocation, each overwriting the same TRX file in
-# the same --results-directory, so only the last one's results would survive.
+# The test step of `clicktest run` in ssh:// mode. run.sh fills in the
+# placeholders, writes this to the Target and runs it through a scheduled
+# task, so the Click tests run inside the Desktop session.
+#
+# Writes its own pid (so a timeout can kill the process tree), the test
+# output, and last the exit code. run.sh waits for the exit-code file.
+#
+# Tests one project, not the solution: with a solution, every test project
+# writes the same TRX file and only the last one's results survive.
 $ErrorActionPreference = 'Continue'
 $PID | Out-File -FilePath '{{PID_FILE}}' -Encoding ascii -NoNewline
 Set-Location '{{REMOTE_DIR}}'

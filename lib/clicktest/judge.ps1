@@ -1,20 +1,13 @@
-# The Readiness check's judging logic: pure functions over already-captured
-# probe facts. They call no cmdlet that only works on Windows or only inside a
-# Desktop session, so they run under pwsh anywhere (including on a Mac) and
-# are unit-tested there (see tests/clicktest/judge_test.ps1).
-#
-# Gathering those facts on the real Target (session state, resolution, .NET
-# and git presence) is a separate step -- see probe.ps1 -- kept apart from
-# this file so that the judging below can be tested without a Target.
+# The Readiness check's verdict: pure functions over facts that probe.ps1
+# gathers on the Target. They run under pwsh on any OS, so they are unit-tested
+# without a Target (tests/clicktest/judge_test.ps1).
 
 $script:MinimumWidth = 1024
 $script:MinimumHeight = 768
 
-# Get-ReadinessVerdict: turns captured probe facts about a Target into a
-# verdict, per the Spec ("The Target"): ready when the Desktop session is
-# active (console or Remote Desktop), the resolution is at least 1024x768,
-# and both .NET and git are present. Read-only: this never changes the
-# Target.
+# Get-ReadinessVerdict: ready when a Desktop session is active (console or
+# Remote Desktop), the resolution is at least 1024x768, and .NET and git are
+# installed. Any SessionState other than 'Active' counts as not ready.
 function Get-ReadinessVerdict {
     param(
         [Parameter(Mandatory)] [string] $SessionState, # 'Active' or 'Disconnected'
@@ -46,10 +39,8 @@ function Get-ReadinessVerdict {
     }
 }
 
-# Format-ReadinessReport: renders a verdict (from Get-ReadinessVerdict) as
-# plain "KEY=value" lines, one per line, with no other output mixed in. This
-# is the contract the bash side parses (lib/clicktest/check.sh); keeping it a
-# fixed, simple shape avoids a JSON parser on the bash side.
+# Format-ReadinessReport: prints the verdict as KEY=value lines, which
+# parse_readiness_report in check.sh reads. Bash then needs no JSON parser.
 function Format-ReadinessReport {
     param([Parameter(Mandatory)] [PSCustomObject] $Verdict)
 

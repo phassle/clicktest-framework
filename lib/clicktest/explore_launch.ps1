@@ -1,16 +1,9 @@
-# The body of "explore-app.sh start" (ticket #48): launches the already-built
-# front desk app and waits for its window. Rendered by lib/clicktest/explore.sh
-# and run through run_in_desktop_session, which wraps it so a failure (the
-# window never appearing, the app not found) is reported rather than left to
-# time out silently.
+# Body of "explore-app.sh start": starts the built app and waits up to 30s
+# for its window. Rendered by explore.sh and run in the Desktop session.
 #
-# Start-Process does not block, and Process.MainWindowHandle was measured
-# live (ticket #48) to stay zero for a WinForms window raised by a task
-# outside the caller's own interactive session, even once the window is
-# fully visible -- so the app's window is found the same way UI Automation
-# itself finds any top-level window: as one of the desktop's own children,
-# matched by the launched process's id, not by its title or a handle. See
-# docs/adr/0009-click-test-pattern-and-explore-scripts.md.
+# The window is found with Find-ExploreWindow, by process id.
+# Process.MainWindowHandle stays zero for a window opened from a scheduled
+# task, even when the window is visible, so it cannot be used.
 Set-Location '{{REMOTE_DIR}}'
 $exploreProcess = Start-Process -FilePath '{{EXE_PATH}}' -ArgumentList '{{APP_ARGS}}' -PassThru
 $exploreProcess.Id | Out-File -FilePath '{{PID_FILE}}' -Encoding ascii -NoNewline

@@ -1,5 +1,6 @@
-# Run on the Windows machine by create-vm.sh. Turns the machine into a test
-# environment that meets the contract: a logged-in desktop session reachable over SSH.
+# Run on the new Windows machine by create-vm.sh, through az vm run-command.
+# Makes it a Target: a logged-in Desktop session reachable over SSH.
+# infra/azure/HUMAN-CHECKLIST.md lists what a person verifies afterwards.
 param(
     [Parameter(Mandatory)] [string] $AdminUser,
     [Parameter(Mandatory)] [string] $AdminPassword,
@@ -37,10 +38,8 @@ New-NetFirewallRule -Name 'OpenSSH-Restricted-In' -DisplayName 'OpenSSH (restric
     -Direction Inbound -Protocol TCP -LocalPort 22 -RemoteAddress $AllowedSource -Action Allow | Out-Null
 
 Write-Output '2/7 .NET SDK and git'
-# Chocolatey installs both machine-wide (its packages add themselves to the
-# machine PATH), which a new SSH session picks up after the reboot at the
-# end of create-vm.sh. NEEDS A TARGET TO VERIFY: never run against a real
-# Windows machine.
+# Chocolatey installs both machine-wide. A new SSH session sees them on PATH
+# after the reboot at the end of create-vm.sh.
 Set-ExecutionPolicy Bypass -Scope Process -Force
 [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072
 Invoke-Expression ((New-Object System.Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1'))
@@ -77,17 +76,15 @@ New-Item -Path $policy -Force | Out-Null
 New-ItemProperty -Path $policy -Name NoLockScreen -Value 1 -PropertyType DWord -Force | Out-Null
 $system = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
 New-ItemProperty -Path $system -Name InactivityTimeoutSecs -Value 0 -PropertyType DWord -Force | Out-Null
-# No "Choose privacy settings for your device" screen at the first logon. On
-# a recreated Target it sat on top of the desktop, so every Click test passed
-# (UI Automation reaches the window underneath) while every screenshot showed
-# that screen instead of the app (issues #67, #69).
+# No "Choose privacy settings for your device" screen at first logon. It sits
+# on top of the desktop: Click tests still pass (UI Automation reaches the
+# window underneath) but every screenshot shows that screen, not the app.
 $oobe = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE'
 New-Item -Path $oobe -Force | Out-Null
 New-ItemProperty -Path $oobe -Name DisablePrivacyExperience -Value 1 -PropertyType DWord -Force | Out-Null
-# $AdminUser has never logged on yet at this point (this script runs before
-# the first auto-logon), so there is no HKCU hive for that account to edit
-# directly. Disable the screen saver in the Default user profile instead, so
-# the profile Windows creates at first logon inherits it.
+# $AdminUser has not logged on yet, so the account has no HKCU hive to edit.
+# Disable the screen saver in the Default user profile instead. The profile
+# Windows creates at first logon inherits it.
 New-PSDrive -PSProvider Registry -Name HKU -Root HKEY_USERS -ErrorAction SilentlyContinue | Out-Null
 $defaultHive = 'C:\Users\Default\NTUSER.DAT'
 reg load 'HKU\DefaultUser' $defaultHive | Out-Null
@@ -106,12 +103,10 @@ Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' 
 Get-NetFirewallRule -DisplayGroup 'Remote Desktop' | Set-NetFirewallRule -Enabled True -RemoteAddress $AllowedSource
 
 Write-Output '7/7 Desktop shortcut: disconnect to console'
-# Closing the Remote Desktop window (rather than signing out) leaves the
-# auto-logon session merely disconnected, which locks it and can break a
-# Click test; the documented fix is "tscon <sessionID> /dest:console" (see
-# docs/research/desktop-session-over-ssh.md). This script and shortcut give a
-# Remote Desktop user a one-click way to do that themselves. NEEDS A TARGET
-# TO VERIFY: the `quser` column parsing below has not been run for real.
+# Closing the Remote Desktop window without signing out leaves the Desktop
+# session disconnected and locked, which can break a Click test. The fix is
+# "tscon <sessionID> /dest:console" (docs/research/desktop-session-over-ssh.md).
+# This shortcut gives a Remote Desktop user a one-click way to do that.
 $clicktestDir = 'C:\ProgramData\clicktest'
 New-Item -Path $clicktestDir -ItemType Directory -Force | Out-Null
 $disconnectScript = Join-Path $clicktestDir 'disconnect-to-console.ps1'
@@ -152,9 +147,8 @@ if (-not $sessionId) {
 '@ | Set-Content -Path $disconnectScript -Encoding ascii
 
 $shell = New-Object -ComObject WScript.Shell
-# The Public desktop, not $AdminUser's own profile (which does not exist yet;
-# see the Default-profile note above), so the shortcut appears for anyone who
-# signs in, including over Remote Desktop.
+# The Public desktop, because $AdminUser's profile does not exist yet. The
+# shortcut then shows for anyone who signs in.
 $shortcut = $shell.CreateShortcut('C:\Users\Public\Desktop\Disconnect to console.lnk')
 $shortcut.TargetPath = "$env:windir\System32\WindowsPowerShell\v1.0\powershell.exe"
 $shortcut.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$disconnectScript`""

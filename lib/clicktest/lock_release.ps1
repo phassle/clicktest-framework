@@ -1,8 +1,5 @@
-# Removes the lock file, but only when RUN_ID is still the lock's own owner
-# (ticket #50). Rendered by lib/clicktest/lock.sh's release_lock and run as a
-# plain SSH command. The ownership check is defensive, not load-bearing in
-# the common case: by the time a run releases its own lock, nothing else
-# should have been able to acquire it first. NEEDS A TARGET TO VERIFY FOR REAL.
+# Removes the lock file, but only if RUN_ID still owns it. release_lock in
+# lock.sh fills in the tokens and sends this over SSH.
 $LockPath = '{{LOCK_PATH}}'
 $RunId = '{{RUN_ID}}'
 
