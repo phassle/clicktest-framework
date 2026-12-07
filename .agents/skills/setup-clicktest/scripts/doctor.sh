@@ -5,8 +5,9 @@
 #   ssh    ./clicktest run --target ssh://user@host, against a Target (Way B, C)
 #
 # Read-only: it changes nothing and prints no secret, token, account name,
-# subscription id, IP address or Target host. It uses the network only with
-# --reach (one ssh login attempt in BatchMode, so it never prompts).
+# subscription id, IP address, Target host or app start argument. It uses
+# the network only with --reach (one ssh login attempt in BatchMode, so it
+# never prompts).
 #
 # Every line starts with a four-character tag:
 #   OK     in place
@@ -152,8 +153,7 @@ fi
 
 if [[ "$os" == "windows" ]]; then
   if [[ -n "${SSH_CONNECTION:-}" ]]; then
-    line INFO "desktop: this shell came in over SSH, so it has no Desktop session; --target local cannot open a window here (use ssh://agent@localhost, tutorial Part 6)"
-    needs local "Desktop session"
+    line INFO "desktop: this shell came in over SSH; --target local reaches the Desktop session through a scheduled task while someone is logged on to it (./clicktest check --target local tells); ssh://agent@localhost also works, and also requires a clean tree and a pushed commit (tutorial Part 6)"
   elif [[ "${SESSIONNAME:-}" == "Console" ]]; then
     line INFO "desktop: console session; bash cannot tell whether the screen is locked: ./clicktest check --target local tells"
   elif [[ "${SESSIONNAME:-}" == RDP-* ]]; then
@@ -257,13 +257,13 @@ fi
 if [[ -x "$root/clicktest" && -d "$root/lib/clicktest" ]]; then
   line OK "run-command ./clicktest and lib/clicktest/"
 else
-  line MISS "run-command   (every way: ./clicktest and lib/clicktest/ are not in this checkout)   fix: copy them from App-QA-POC (docs/adoption-guide.md, step 2)"
+  line MISS "run-command   (every way: ./clicktest and lib/clicktest/ are not in this checkout)   fix: bash tools/install.sh <this repo> --app-project <app .csproj>, from a clone of App-QA-POC (tutorial 7.1)"
   needs both run-command
 fi
 
 config="$root/clicktest.config"
 if [[ ! -f "$config" ]]; then
-  line MISS "clicktest.config   (every way: names what is built and tested)   fix: copy it from App-QA-POC and fill in the four lines (docs/run-command.md)"
+  line MISS "clicktest.config   (every way: names what is built and tested)   fix: tools/install.sh from App-QA-POC writes it (tutorial 7.1; docs/run-command.md)"
   needs both clicktest.config
 fi
 
@@ -317,13 +317,14 @@ for name in CLICKTEST_SOLUTION CLICKTEST_PROJECT CLICKTEST_FILTER CLICKTEST_APP_
 done
 
 # Optional: what explore start passes the app when nothing follows --.
+# Only whether it is set: start arguments can hold a secret.
 value="$(config_value CLICKTEST_APP_ARGS)"
 source_note=""
 [[ -n "${CLICKTEST_APP_ARGS:-}" ]] && source_note=" (from the environment)"
 if [[ -z "$value" ]]; then
   line INFO "CLICKTEST_APP_ARGS is not set: explore start gives the app only the arguments after --"
 else
-  line INFO "CLICKTEST_APP_ARGS $value$source_note"
+  line INFO "CLICKTEST_APP_ARGS is set$source_note"
 fi
 
 # --- Summary ---

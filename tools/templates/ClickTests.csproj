@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>{{TFM}}</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Restores and builds on a Mac too. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>{{APP}}.ClickTests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageReference Include="NUnit" Version="4.6.1" />
+    <PackageReference Include="NUnit3TestAdapter" Version="6.4.0" />
+    <PackageReference Include="FlaUI.Core" Version="5.0.0" />
+    <PackageReference Include="FlaUI.UIA3" Version="5.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Referenced so the app's .exe is built and copied next to the test
+         binaries, not for its types: a Click test checks the text a user
+         sees. -->
+    <ProjectReference Include="{{APP_PROJECT_REF}}" />
+  </ItemGroup>
+
+  <!-- FILL IN, if each test starts from a data file: copy it next to the
+       test binaries, for the subclass's CreateStartState to copy again.
+  <ItemGroup>
+    <None Include="..\..\fixtures\start.db">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>fixtures\start.db</Link>
+    </None>
+  </ItemGroup>
+  -->
+
+</Project>

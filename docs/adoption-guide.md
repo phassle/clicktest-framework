@@ -2,9 +2,9 @@
 
 For a team that wants an agent to run real Click tests against its own Windows desktop app, in both an Inner loop and an Outer loop. This guide says what you take from this repo, what you change, what you must decide, and what it costs to keep.
 
-The commands, step by step, are in the [tutorial](tutorial.md): set up a Target with one of its ways (Parts 1 to 6), then follow [Part 7, your own app in your own repo](tutorial.md#part-7-your-own-app-in-your-own-repo). The [`setup-clicktest`](../.agents/skills/setup-clicktest/SKILL.md) skill walks an agent and a person through both.
+**Taking it is one command.** From a clone of this repo, `bash tools/install.sh <your-repo> --app-project <your app's .csproj>` copies everything in sections 2 to 5 into your repo, with your app's names filled in, and prints what you must fill in yourself; running it again updates the framework and leaves your own files alone. The list of what it copies is [`tools/install-manifest.txt`](../tools/install-manifest.txt). The commands, step by step, are in the [tutorial](tutorial.md): set up a Target with one of its ways (Parts 1 to 6), then follow [Part 7, your own app in your own repo](tutorial.md#part-7-your-own-app-in-your-own-repo). The [`setup-clicktest`](../.agents/skills/setup-clicktest/SKILL.md) skill walks an agent and a person through both.
 
-**Not shown yet:** the whole route has not been run for another app in another repo. Each piece below is what this repo uses for its example app.
+**Shown:** a small WinForms app in an empty repo of its own, installed this way, green in the Inner loop over SSH against the Azure Target and in the Outer loop on a pull request, with the Scenario comment. Not shown: such an app on a developer's own Windows desktop with `--target local`, and the installer under Git Bash on Windows.
 
 ```mermaid
 flowchart LR
@@ -26,9 +26,9 @@ flowchart LR
 
 ## 2. The Run command
 
-**What you take.** `clicktest` and all of `lib/clicktest/`, unchanged, and `clicktest.config`. The engine is PowerShell (`lib/clicktest/win/`) and runs on the Windows machine where the tests run; `clicktest` is a thin bash client that sends the commit there over SSH when the Target is `ssh://`. Why one engine: [ADR 0015](adr/0015-one-powershell-engine.md). Options, exit codes, the queue and the Evidence layout: [docs/run-command.md](run-command.md).
+**What you take.** `clicktest` and all of `lib/clicktest/`, unchanged, and `clicktest.config`, which the installer fills in from your app's project. The engine is PowerShell (`lib/clicktest/win/`) and runs on the Windows machine where the tests run; `clicktest` is a thin bash client that sends the commit there over SSH when the Target is `ssh://`. Why one engine: [ADR 0015](adr/0015-one-powershell-engine.md). Options, exit codes, the queue and the Evidence layout: [docs/run-command.md](run-command.md).
 
-**What you change.** Only `clicktest.config`: the solution to build, the Click test project, the test filter and the built `.exe` ([tutorial 7.2](tutorial.md#72-describe-your-app-in-clicktestconfig)).
+**What you change.** In `clicktest.config`, only the app's start arguments for `clicktest explore`, if it takes any; the installer writes the solution to build, the Click test project, the test filter and the built `.exe` ([tutorial 7.1](tutorial.md#71-run-the-installer)).
 
 **What you get without asking.** One lock per machine, so several agents (or an agent and a person) take turns at its one desktop, in both modes. A waiting run names the holder every 30 seconds and gives up with exit 6 after `--wait` minutes; a lock left by a dead run is taken over. Ctrl-C on an `ssh://` run stops it on the Target. `clicktest restore` reboots a Target whose Desktop session broke, and waits until it is ready again.
 
@@ -36,9 +36,9 @@ flowchart LR
 
 ## 3. The Click tests
 
-**What you take.** The folder `tests/FrontDesk.ClickTests/Shared/` unchanged: `ClickTestBase.cs`, `ClickTestEvidence.cs` and `ClickTestWait.cs` name no app. The pattern: one page object per window, the only place that knows its `AutomationId`s; a test body in Given, When and Then with no id, no FlaUI call and no wait; no sleeps and no retries ([docs/flaky-click-test-policy.md](flaky-click-test-policy.md)).
+**What you take.** The folder `Shared/` unchanged, which the installer puts in a new `tests/<App>.ClickTests/` project: `ClickTestBase.cs`, `ClickTestEvidence.cs` and `ClickTestWait.cs` name no app. The pattern: one page object per window, the only place that knows its `AutomationId`s; a test body in Given, When and Then with no id, no FlaUI call and no wait; no sleeps and no retries ([docs/flaky-click-test-policy.md](flaky-click-test-policy.md)).
 
-**What you change.** Nothing in `Shared/`. You write one subclass of `ClickTestBase<TPage>`, as the example app's `FrontDeskClickTestBase.cs` does: where the built `.exe` is, the page object for the main window and, if the app needs them, its start state and start arguments. The page objects and tests are your own. The recipe, with an example subclass: [tutorial 7.3](tutorial.md#73-the-click-test-project-from-nothing).
+**What you change.** Nothing in `Shared/`. The installer writes one subclass of `ClickTestBase<TPage>` with the built `.exe` and the page object filled in; you add the app's start state and start arguments if it needs them, as the example app's `FrontDeskClickTestBase.cs` does. The page objects and tests are your own. What to fill in: [tutorial 7.4](tutorial.md#74-fill-in-the-click-test-project).
 
 **The naming rule.** A Click test's class carries the category `Spec-<n>` and its method name starts with the Scenario id (`AS_1_...` for `AS-1`). The pull request comment matches on both, read from the source file, because a TRX report carries no category.
 
@@ -46,9 +46,9 @@ flowchart LR
 
 ## 4. The Outer loop
 
-**What you take.** A workflow that runs `./clicktest run --target local` on GitHub's hosted Windows runner and uploads the Evidence. For the evidence page and the per-Scenario comment, also `src/PrComment/`, `src/PrComment.Core/` (plain `net8.0`) and `.github/workflows/evidence-branch-cleanup.yml`.
+**What you take.** `.github/workflows/click-test.yml`, the same file this repo runs: `./clicktest run --target local` on GitHub's hosted Windows runner, the Evidence uploaded, the evidence page and the per-Scenario comment. It reads the Click test folder from `clicktest.config`, so it names no app. With it, `src/PrComment/`, `src/PrComment.Core/` (plain `net8.0`) and `.github/workflows/evidence-branch-cleanup.yml`.
 
-**What you change.** The runner image, the .NET version and the Click test folder. The minimal workflow, with each place to change marked: [tutorial 7.6](tutorial.md#76-the-outer-loop-workflow).
+**What you change.** Nothing, for a .NET 8 app. Another SDK is a second line of its `dotnet-version`; another runner image is its `runs-on`. A workflow you edit is yours: the next install keeps it ([tutorial 7.6](tutorial.md#76-the-outer-loop)).
 
 **What a reviewer sees.** One comment per pull request with each Scenario of the Spec, its result and its screenshot, and `evidence.html` in the artifact. A pull request that mentions no Spec gets a plain "no Spec" comment and stays green.
 
@@ -56,13 +56,13 @@ flowchart LR
 
 **What you take.** The [`click-test`](../.agents/skills/click-test/SKILL.md) skill: explore the running app with `./clicktest explore`, find or add the `AutomationId`, write the page object and the test, run it. The [`setup-clicktest`](../.agents/skills/setup-clicktest/SKILL.md) skill, if people will set this up with an agent. The standing rule in `AGENTS.md`: unit tests first with TDD, then one Click test per Scenario on the ticket's `Covers:` line.
 
-**What you change.** The skill's examples name the example app's start arguments and fixture; put your app's in their place.
+**What you change.** Nothing: the skills name no app, and find your Click test project through `clicktest.config`. The installer adds the standing rule to a new `AGENTS.md`, or asks you to add it to yours.
 
 **What was decided for you.** No MCP server: an agent built one feature from the Scenario text and the explore commands alone, and found no gap ([ADR 0010](adr/0010-mcp-server-verdict-and-subscription-status-build.md)).
 
 ## 6. The whole chain
 
-Take one feature from a Spec to a merged pull request: the Spec's Scenarios in a fenced `gherkin` block ([tutorial 7.4](tutorial.md#74-the-first-spec-and-scenario)), tickets that each name the Scenarios they cover, an agent that builds each ticket with TDD and its Click tests, the Inner loop green, then the Outer loop green with the comment. Then break something on purpose and check that both loops turn red with Evidence that shows why: the proof that green means what it says.
+Take one feature from a Spec to a merged pull request: the Spec's Scenarios in a fenced `gherkin` block ([tutorial 7.2](tutorial.md#72-the-first-spec-and-scenario)), tickets that each name the Scenarios they cover, an agent that builds each ticket with TDD and its Click tests, the Inner loop green, then the Outer loop green with the comment. Then break something on purpose and check that both loops turn red with Evidence that shows why: the proof that green means what it says.
 
 The `spec-to-scenarios` skill turns a Spec's acceptance criteria into Scenarios with stable ids ([ADR 0002](adr/0002-how-a-spec-gets-its-gherkin.md)). It is still worded for a web project; see [known limitations](known-limitations.md#the-two-loops).
 
@@ -72,9 +72,9 @@ The `spec-to-scenarios` skill turns a Spec's acceptance criteria into Scenarios 
 |---|---|---|
 | Where the Inner loop runs | each developer's own Windows machine; a shared Target over SSH; the agent on the Target | [tutorial, "How it fits together"](tutorial.md#how-it-fits-together) |
 | The Windows edition of a Target | Windows Server with Desktop Experience (no client licence) by default; Windows 11 only with a confirmed per-user licence | [tutorial 3.3](tutorial.md#33-azure-login-and-the-windows-licence), `docs/research/windows-licence.md` |
-| The app's start state for a test | a copied fixture file, a test database, a clean settings folder, a fixed date | [tutorial 7.3](tutorial.md#73-the-click-test-project-from-nothing) |
+| The app's start state for a test | a copied fixture file, a test database, a clean settings folder, a fixed date | [tutorial 7.4](tutorial.md#74-fill-in-the-click-test-project) |
 | A sign-in | a test account, or only the sign-in dialog is testable | [tutorial 8.3](tutorial.md#83-look-at-the-app-before-writing-a-scenario) |
-| What a pull request shows | the Evidence artifact only, or also the evidence page and the comment | [tutorial 7.6](tutorial.md#76-the-outer-loop-workflow) |
+| What a pull request shows | the evidence page and the comment, as installed; or only the Evidence artifact, by removing the `evidence-branch` and `comment` jobs | [tutorial 7.6](tutorial.md#76-the-outer-loop) |
 | The runner image | a named image such as `windows-2025`, never `-latest`, so a move is its own pull request | [ADR 0001](adr/0001-test-tool-and-hosted-runner.md) |
 
 ## What it costs to keep
@@ -84,6 +84,7 @@ The `spec-to-scenarios` skill turns a Spec's acceptance criteria into Scenarios 
 - **A move to a new runner image is a pull request of its own**, with the Click tests as the check.
 - **.NET 8 is out of support.** The example app, the shared test files and `PrComment` target it. Moving to a newer long-term release is still to do.
 - **Package versions:** FlaUI, NUnit and the test SDK are pinned in the Click test project; update them on purpose, with a Click test run.
+- **Updates come by running the installer again** ([tutorial 7.7](tutorial.md#77-update-the-framework)). It replaces framework files you have not edited and lists what changed since the commit recorded in `.clicktest-installed`; a framework file you edited stays yours, and gets no fixes until you merge them by hand or pass `--force`.
 - **Every `AutomationId` is part of the contract** between the app and its Click tests. Renaming one breaks a test; the unit test in section 3 catches a missing one.
 - **What is still unproven** is listed in [docs/known-limitations.md](known-limitations.md). Read it before you rely on a part.
 

@@ -1,18 +1,16 @@
-name: Front desk app click test
+name: Click tests
 
-# Ticket 41 built this for the trivial app (Spec 40, build step 1); ticket 46
-# retired the trivial app and replaced it with the front desk app, carrying
-# this workflow's own shape over unchanged (same job, same steps, same
-# pinned image). Pinned to windows-2025 (not windows-latest), so a move to a
-# newer image is a deliberate pull request (ticket 25). Runs the same
-# `clicktest run --target local` the Inner loop's `ssh://` mode also runs
-# (docs/run-command.md), so the Outer loop and a developer's own machine
-# leave the same Evidence shape. Ticket 47 added the Scenario-results
-# comment on the pull request, from the Spec behind it and the TRX report
-# `clicktest run` just produced. Issue #69 added the evidence page (every
-# Scenario with its screenshot, in the artifact) and the screenshots in the
-# comment, read from the pull request's own `evidence-pr-<n>` branch, which
-# every push overwrites.
+# The Outer loop: the same `./clicktest run --target local` the Inner loop
+# runs, on GitHub's hosted Windows runner, for every pull request. What is
+# built and tested comes from clicktest.config; the Click test folder is the
+# one that holds CLICKTEST_PROJECT. The same file serves every app, so
+# tools/install.sh copies it unchanged. Pinned to windows-2025, not
+# windows-latest, so a move to a newer image is a pull request of its own.
+#
+# Then the evidence page (evidence.html in the artifact), the screenshots on
+# a branch of their own (evidence-pr-<n>), and one comment per pull request
+# with each Scenario of the Spec behind it. A pull request that mentions no
+# Spec gets a short "no Spec" comment and stays green.
 
 on:
   pull_request:
@@ -28,10 +26,9 @@ jobs:
   click-test:
     runs-on: windows-2025
     timeout-minutes: 15
-    # `issues: read` and `pull-requests: read` let PrComment find the Spec
-    # behind the pull request for the evidence page. Naming any scope drops
-    # every unnamed one to none (found live in ticket 47). This job builds
-    # and runs the pull request's code, so it gets no write scope at all.
+    # Read scopes let PrComment find the Spec for the evidence page. Naming
+    # any scope drops every unnamed one to none. This job builds and runs
+    # the pull request's code, so it gets no write scope.
     permissions:
       contents: read
       issues: read
@@ -43,47 +40,19 @@ jobs:
       - name: Check out the repo
         uses: actions/checkout@v4
 
-      - name: Set up .NET 8
+      # PrComment targets .NET 8. An app on another SDK adds its version as
+      # a second line.
+      - name: Set up .NET
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
-
-      # Unit tests need no Desktop session, so they are not part of the Run
-      # command's own seam (Spec, "Testing Decisions"): run directly here.
-      # FrontDesk.UnitTests is Windows-targeted (it constructs real Forms);
-      # FrontDesk.Core.Tests (the search/clock/data-access logic) already
-      # runs on every push via checks.yml's Mac/Linux-side `dotnet test`, so
-      # it is not repeated here.
-      - name: Unit tests (AutomationId)
-        run: dotnet test tests/FrontDesk.UnitTests/FrontDesk.UnitTests.csproj --configuration Release
-
-      # The Run command engine's unit tests under Windows PowerShell 5.1, the
-      # version a Target has; checks.yml runs them under pwsh 7 on Linux.
-      # Prints the session and quser first: the engine relies on them.
-      - name: Run command engine unit tests (Windows PowerShell 5.1)
-        shell: powershell
-        run: |
-          Write-Output "Session id: $((Get-Process -Id $PID).SessionId)"
-          cmd /c "quser 2>&1"
-          $failed = 0
-          foreach ($test in Get-ChildItem tests/clicktest -Filter 'win_*_test.ps1') {
-            Write-Output "== $($test.Name) =="
-            powershell -NoProfile -ExecutionPolicy Bypass -File $test.FullName
-            if ($LASTEXITCODE -ne 0) { $failed++ }
-          }
-          if ($failed) { throw "$failed test file(s) failed." }
-          exit 0
 
       - name: Run the Click tests (clicktest run --target local)
         shell: bash
         run: bash ./clicktest run --target local
 
-      # Issue #69: evidence.html in the run's Evidence folder, one section
-      # per Scenario with its Given/When/Then, result and screenshot
-      # (embedded), so it is one file inside the artifact. Runs when the
-      # Click tests failed too: a red Scenario's screenshot matters most.
-      # A pull request linked to no Spec gets no page and the step stays
-      # green; nothing after it needs the page.
+      # Runs when the Click tests failed too: a red Scenario's screenshot
+      # matters most.
       - name: Write the evidence page
         if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         shell: bash
@@ -98,11 +67,12 @@ jobs:
             echo "No test report, so no evidence page (the build or the run did not get that far)."
             exit 0
           fi
+          project="$(sed -n 's/^CLICKTEST_PROJECT=//p' clicktest.config | tr -d '\r' | tail -n1)"
           run_dir="$(dirname "$trx")"
           dotnet run --project src/PrComment/PrComment.csproj --configuration Release -- \
             --repo "$REPO" \
             --pr "$PR" \
-            --click-tests-dir tests/FrontDesk.ClickTests \
+            --click-tests-dir "$(dirname "$project")" \
             --trx "$trx" \
             --evidence-dir "$run_dir" \
             --run-label "Outer loop: $(basename "$run_dir") on the hosted runner, commit ${HEAD_SHA:0:7}" \
@@ -117,13 +87,10 @@ jobs:
           path: evidence
           if-no-files-found: warn
 
-  # Issue #69: the screenshots on a branch of their own for this pull
-  # request, so the comment can show them. One fresh commit with no parent,
-  # force-pushed, so each push replaces the previous run's screenshots and
-  # nothing piles up; evidence-branch-cleanup.yml deletes the branch when
-  # the pull request closes. Its own job, so the only job holding
-  # `contents: write` never runs the pull request's code: it only copies
-  # PNG files out of the artifact.
+  # One fresh commit with no parent, force-pushed, so each push replaces the
+  # previous screenshots; evidence-branch-cleanup.yml deletes the branch when
+  # the pull request closes. Its own job, so the only job that may write
+  # never runs the pull request's code: it only copies PNG files.
   evidence-branch:
     needs: click-test
     if: always() && needs.click-test.result != 'skipped' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
@@ -152,9 +119,8 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: |
           mkdir shots
-          # Any depth: in local mode the screenshots sit only in the test
-          # framework's attachment folders (found live on PR #70). Each
-          # name is a test's method name, unique within a run.
+          # Any depth: the test framework may move a screenshot into a
+          # folder of its own. Each name is a test's method name.
           find evidence -name '*.png' -exec cp {} shots/ \; 2>/dev/null || true
           if [[ -z "$(ls -A shots)" ]]; then
             echo "No screenshots in the Evidence; nothing to push."
@@ -170,24 +136,16 @@ jobs:
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "Pushed $(find . -maxdepth 1 -name '*.png' | wc -l) screenshots to $BRANCH."
 
-  # Ticket 47: one comment per pull request, one row per Scenario of the
-  # Spec behind it (id, name, Given/When/Then, result, a link to the
-  # Evidence), found again and updated on every push. Issue #69 adds each
-  # Scenario's screenshot, read from the evidence branch at the exact commit
-  # just pushed (so an older cached image is never shown), and a pointer to
-  # evidence.html. Runs even when the Click tests failed, so a red Scenario
-  # still gets its row; skipped for a fork's pull_request run (out of scope,
-  # see docs/adr/0008-pr-comment-per-scenario.md) and for
-  # push/workflow_dispatch runs, which have no pull request to comment on.
-  # A pull request linked to no Spec gets a short comment instead (no Spec,
-  # how to link one, the Click test totals) and the job stays green.
+  # One comment per pull request, found again and updated on every push.
+  # Each Scenario's screenshot is read from the evidence branch at the
+  # commit just pushed, so an older cached image is never shown. Skipped for
+  # a fork's pull request, whose token cannot write.
   comment:
     needs: [click-test, evidence-branch]
     if: always() && needs.click-test.result != 'skipped' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    # `issues: read` is needed for gh to read the Spec and its tickets even
-    # though `pull-requests: write` covers posting the comment (ticket 47).
+    # `issues: read` lets gh read the Spec and its tickets.
     permissions:
       contents: read
       issues: read
@@ -219,6 +177,7 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: |
           trx="$(find evidence -maxdepth 2 -name 'test-results.trx' 2>/dev/null | head -n1 || true)"
+          project="$(sed -n 's/^CLICKTEST_PROJECT=//p' clicktest.config | tr -d '\r' | tail -n1)"
           shots=()
           if [[ -n "${SHOTS_SHA:-}" ]]; then
             shots=(--screenshot-base-url "https://github.com/${REPO}/blob/${SHOTS_SHA}")
@@ -226,7 +185,7 @@ jobs:
           dotnet run --project src/PrComment/PrComment.csproj --configuration Release -- \
             --repo "$REPO" \
             --pr "$PR" \
-            --click-tests-dir tests/FrontDesk.ClickTests \
+            --click-tests-dir "$(dirname "$project")" \
             --trx "${trx:-}" \
             --evidence-url "${EVIDENCE_ARTIFACT_URL:-}" \
             "${shots[@]}"

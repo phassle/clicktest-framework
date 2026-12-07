@@ -1,8 +1,8 @@
 name: Evidence branch cleanup
 
-# Issue #69: front-desk-click-test.yml keeps each pull request's Click test
-# screenshots on a branch of its own, evidence-pr-<n>, for the PR comment to
-# show. When the pull request closes (merged or not), that branch goes too.
+# click-test.yml keeps each pull request's Click test screenshots on a
+# branch of its own, evidence-pr-<n>, for the PR comment to show. When the
+# pull request closes (merged or not), that branch goes too.
 
 on:
   pull_request:

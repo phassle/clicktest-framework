@@ -284,7 +284,8 @@ assert_not_contains "$out" "MISS CLICKTEST_APP_ARGS" "CLICKTEST_APP_ARGS is not 
 setup Darwin
 echo 'CLICKTEST_APP_ARGS=--data copy:fixtures/app.db --title "x y"' >>"$root/clicktest.config"
 run_doctor
-assert_contains "$out" 'INFO CLICKTEST_APP_ARGS --data copy:fixtures/app.db --title "x y"' "reports the explore start arguments as INFO"
+assert_contains "$out" "INFO CLICKTEST_APP_ARGS is set" "reports that the explore start arguments are set"
+assert_not_contains "$out" "copy:fixtures/app.db" "never prints the start arguments: they can hold a secret"
 
 setup Darwin
 rm -f "$root/clicktest.config"
@@ -302,6 +303,7 @@ setup Darwin
 rm -rf "${root:?}/clicktest" "${root:?}/lib"
 run_doctor
 assert_contains "$out" "MISS run-command" "reports a repo without the Run command"
+assert_contains "$out" "tools/install.sh" "names the installer as the fix"
 
 # --- Windows: the Desktop session ---
 
@@ -309,8 +311,11 @@ setup MINGW64_NT-10.0-26100
 extra_env=(SSH_CONNECTION="x")
 run_doctor
 assert_contains "$out" "INFO desktop" "reports what it knows about the Desktop session"
-assert_contains "$out" "over SSH" "says an SSH shell has no Desktop session"
-assert_contains "$(tail -1 <<<"$out")" "local: not ready" "an SSH shell on Windows is not ready for local"
+assert_contains "$out" "over SSH" "says the shell came in over SSH"
+assert_contains "$out" "scheduled task" "says --target local reaches the desktop through a scheduled task"
+assert_contains "$out" "ssh://agent@localhost" "names ssh://agent@localhost as the alternative"
+assert_not_contains "$out" "cannot open a window" "does not say an SSH shell cannot open a window"
+assert_contains "$(tail -1 <<<"$out")" "local: ready" "an SSH shell on Windows is not by itself a reason local is not ready"
 
 setup MINGW64_NT-10.0-26100
 extra_env=(SESSIONNAME=Console)
