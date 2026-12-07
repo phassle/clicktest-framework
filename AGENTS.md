@@ -7,8 +7,8 @@ Each Scenario is verified by exactly one Click test, in addition to the unit tes
 - `README.md` — what this repo is and what works today.
 - `GLOSSARY.md` — the vocabulary (Click test, Scenario, Spec, Target, and the front desk domain terms).
 - `docs/adr/` — every decision recorded as an ADR, with its reasons and rejected options.
-- `bash tests/run.sh` — the bash/PowerShell unit tests, under `tests/clicktest/` and `tests/azure/`.
+- `bash tests/run.sh` — the bash and PowerShell unit tests, under `tests/clicktest/` and `tests/azure/`. The engine's tests are `tests/clicktest/win_*_test.ps1`; they run when `pwsh` is installed, and CI runs them too.
 - `dotnet test` — the C# unit tests, under `tests/FrontDesk.Core.Tests/` and `tests/PrComment.Core.Tests/`.
-- `./clicktest`, with `CLICKTEST_TARGET` (or `--target`) naming the Target — the Run command: builds the app and runs the Click tests.
+- `./clicktest check|run|restore|explore`, with `--target` (or `CLICKTEST_TARGET`) naming the Target, `local` or `ssh://user@host[:port]` — the Run command: builds the app named in `clicktest.config` and runs the Click tests. Its engine is `lib/clicktest/win/`; options and exit codes are in `docs/run-command.md`.
 - The `setup-clicktest` skill — set up Click tests from nothing to a green `./clicktest run`: tools, logins, a Target, `clicktest.config`, a new app.
-- The `click-test` skill — how to explore the running app, find elements by `AutomationId`, and write and run the Click test for a Scenario.
+- The `click-test` skill — how to explore the running app with `./clicktest explore`, find elements by `AutomationId`, and write and run the Click test for a Scenario.
