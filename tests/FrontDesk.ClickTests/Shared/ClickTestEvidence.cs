@@ -1,9 +1,9 @@
-namespace FrontDesk.ClickTests.Shared;
+namespace ClickTests.Shared;
 
 /// <summary>
 /// Where a Click test writes its Evidence (screenshot, UI tree dump). The Run
-/// command (a later ticket) sets CLICKTEST_EVIDENCE_DIR; outside it, Evidence
-/// falls back to a local folder so the test still runs sensibly on its own.
+/// command sets CLICKTEST_EVIDENCE_DIR; outside it, Evidence falls back to a
+/// folder next to the test binaries, so the test still runs on its own.
 /// </summary>
 public static class ClickTestEvidence
 {

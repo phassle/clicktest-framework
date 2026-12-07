@@ -1,4 +1,4 @@
-namespace FrontDesk.ClickTests.Shared;
+namespace FrontDesk.ClickTests;
 
 /// <summary>
 /// "Each Click test copies the fixture to a temporary file and starts the

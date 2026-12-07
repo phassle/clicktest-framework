@@ -2,11 +2,11 @@ using FlaUI.Core;
 using FlaUI.Core.AutomationElements;
 using FlaUI.Core.Tools;
 
-namespace FrontDesk.ClickTests.Shared;
+namespace ClickTests.Shared;
 
 /// <summary>
-/// The one shared helper every Click test waits through (ticket 30's flaky
-/// click test policy). No Click test calls Thread.Sleep: every wait is a
+/// The one shared helper every Click test waits through (the flaky Click
+/// test policy). No Click test calls Thread.Sleep: every wait is a
 /// condition polled on a fixed interval, with one named constant per limit.
 /// A failed wait names what it waited for and the limit it hit.
 /// </summary>

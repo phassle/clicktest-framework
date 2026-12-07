@@ -17,13 +17,12 @@ public class ClickTestCategoryReaderTests
 {
     private const string RealClickTestFile = """
         using NUnit.Framework;
-        using FrontDesk.ClickTests.Shared;
 
         namespace FrontDesk.ClickTests;
 
         [TestFixture]
         [Category("Spec-40")]
-        public class FrontDeskClickTests : ClickTestBase
+        public class FrontDeskClickTests : FrontDeskClickTestBase
         {
             [Test]
             [CancelAfter(120_000)]
