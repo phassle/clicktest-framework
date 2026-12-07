@@ -38,7 +38,7 @@ Assert-Eq 3 (Get-StepExitCode -TimedOut $false -ExitText 'none' -FailCode 1) 'a 
 # --- Evidence
 $paths = Get-EvidencePaths -SourceDir 'C:/src' -RunId 'r1'
 Assert-Eq 'evidence/r1' $paths.Relative 'the Evidence line names evidence/<run-id>'
-Assert-Eq (Join-Path (Join-Path 'C:/src' 'evidence') 'r1') $paths.Full 'Evidence lives under the source folder'
+Assert-True ($paths.Full -match '^C:/src[\\/]evidence[\\/]r1$') "Evidence lives under the source folder (got '$($paths.Full)')"
 
 $folder = New-TestFolder
 try {

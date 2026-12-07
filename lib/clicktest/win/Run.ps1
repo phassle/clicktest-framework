@@ -52,7 +52,7 @@ function Get-StepExitCode {
 function Get-EvidencePaths {
     param([string] $SourceDir, [string] $RunId)
     [PSCustomObject]@{
-        Full     = Join-Path (Join-Path $SourceDir 'evidence') $RunId
+        Full     = [IO.Path]::Combine($SourceDir, 'evidence', $RunId)
         Relative = "evidence/$RunId"
     }
 }
