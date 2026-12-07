@@ -57,4 +57,38 @@ public class GitHubApiFailureTests
     {
         Assert.That(GitHubApiFailure.IsNotFound("not json at all", "gh: Not Found (HTTP 404)\n"), Is.True);
     }
+
+    [Test]
+    public void A_missing_pull_request_from_gh_pr_view_is_not_found()
+    {
+        // Captured live: `gh pr view 99999 --json ...` (exit 1, empty stdout).
+        Assert.That(GitHubApiFailure.IsNotFound(string.Empty, "GraphQL: Could not resolve to a PullRequest with the number of 99999. (repository.pullRequest)\n"), Is.True);
+    }
+
+    [Test]
+    public void A_missing_issue_from_gh_issue_view_is_not_found()
+    {
+        // Captured live: `gh issue view 99999 --json body` (exit 1, empty stdout).
+        Assert.That(GitHubApiFailure.IsNotFound(string.Empty, "GraphQL: Could not resolve to an issue or pull request with the number of 99999. (repository.issue)\n"), Is.True);
+    }
+
+    [Test]
+    public void A_graphql_error_that_is_not_a_missing_object_is_not_a_not_found()
+    {
+        Assert.That(GitHubApiFailure.IsNotFound(string.Empty, "GraphQL: API rate limit exceeded for user ID 1.\n"), Is.False);
+    }
+
+    [Test]
+    public void The_message_is_stderr_on_one_line()
+    {
+        Assert.That(GitHubApiFailure.OneLine("{\"status\":\"401\"}", "error connecting to api.github.com\ncheck your internet connection\n"),
+            Is.EqualTo("error connecting to api.github.com check your internet connection"));
+    }
+
+    [Test]
+    public void The_message_falls_back_to_stdout_when_stderr_is_empty()
+    {
+        Assert.That(GitHubApiFailure.OneLine("{\"message\":\"Bad credentials\"}\n", "  "),
+            Is.EqualTo("{\"message\":\"Bad credentials\"}"));
+    }
 }

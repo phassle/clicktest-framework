@@ -25,9 +25,10 @@ namespace PrComment;
 ///   2  Bad call: missing/malformed arguments.
 ///   3  The Spec (named by --spec, or found from the pull request) has no
 ///      fenced gherkin block.
-///   4  A GitHub API call failed unexpectedly while looking for the Spec --
-///      bad credentials, a rate limit, a network error -- as opposed to a
-///      plain "not found". The Spec may or may not exist; see stderr.
+///   4  A GitHub call failed: the pull request or the --spec issue does not
+///      exist, or a call failed outright (bad credentials, a rate limit, a
+///      network error, no gh). One line on stderr says which. A linked issue
+///      that does not exist is not a failure: the Spec search skips it.
 /// </summary>
 internal static class Program
 {
@@ -47,6 +48,29 @@ internal static class Program
             return 2;
         }
 
+        try
+        {
+            return Run(options);
+        }
+        catch (GitHubNotFoundException ex)
+        {
+            Console.Error.WriteLine(ex.Message);
+            return 4;
+        }
+        catch (GitHubApiFailureException ex)
+        {
+            Console.Error.WriteLine($"A GitHub API call failed: {ex.Message}");
+            return 4;
+        }
+    }
+
+    /// <summary>
+    /// Everything after parsing the command line. Every GitHub call happens
+    /// in here, so a GitHub failure anywhere reaches <see cref="Main"/>'s
+    /// one mapping to exit 4.
+    /// </summary>
+    private static int Run(CliOptions options)
+    {
         var client = new GitHubClient(options.Repo);
 
         var candidateIssueNumbers = new List<int>();
@@ -65,20 +89,11 @@ internal static class Program
                 .ToList();
         }
 
-        (int Number, string Body)? spec;
-        try
-        {
-            // --spec names the Spec itself: read it directly, not through
-            // FindSpec, which tries a candidate's parent first.
-            spec = options.SpecNumber is { } named
-                ? (named, client.GetIssueBody(named))
-                : FindSpec(client, candidateIssueNumbers);
-        }
-        catch (GitHubApiFailureException ex)
-        {
-            Console.Error.WriteLine($"A GitHub API call failed unexpectedly while looking for the Spec: {ex.Message}");
-            return 4;
-        }
+        // --spec names the Spec itself: read it directly, not through
+        // FindSpec, which tries a candidate's parent first.
+        (int Number, string Body)? spec = options.SpecNumber is { } named
+            ? (named, client.GetIssueBody(named))
+            : FindSpec(client, candidateIssueNumbers);
 
         if (spec is null)
         {
@@ -217,24 +232,17 @@ internal static class Program
     /// ticket resolved to that issue's non-Spec parent and failed, before
     /// ever trying the candidate whose parent was the real Spec).
     ///
-    /// <see cref="GitHubApiFailureException"/> from
-    /// <see cref="GitHubClient.TryGetParentIssue"/> is deliberately not
-    /// caught here: that is a real failure (auth, rate limit, network), not
-    /// "this candidate doesn't resolve", so it propagates to the caller.
+    /// <see cref="GitHubApiFailureException"/> is deliberately not caught
+    /// here: that is a real failure (auth, rate limit, network), not "this
+    /// candidate doesn't resolve", so it propagates to the caller.
     /// </summary>
     private static (int Number, string Body)? FindSpec(GitHubClient client, IReadOnlyList<int> candidateIssueNumbers)
     {
         foreach (var issueNumber in candidateIssueNumbers)
         {
-            (int Number, string Body)? parent;
-            try
-            {
-                parent = client.TryGetParentIssue(issueNumber);
-            }
-            catch (InvalidOperationException)
-            {
-                continue; // e.g. the issue number does not exist in this repo; try the next candidate.
-            }
+            // An issue number that does not exist answers 404 here, which is
+            // "no parent"; GetIssueBody below then reports it as not found.
+            var parent = client.TryGetParentIssue(issueNumber);
 
             if (parent is not null)
             {
@@ -254,9 +262,9 @@ internal static class Program
                     return (issueNumber, body);
                 }
             }
-            catch (InvalidOperationException)
+            catch (GitHubNotFoundException)
             {
-                continue;
+                continue; // The mentioned number is not an issue in this repo; try the next candidate.
             }
         }
 

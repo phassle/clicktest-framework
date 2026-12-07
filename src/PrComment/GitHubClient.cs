@@ -20,8 +20,17 @@ public sealed class GitHubClient(string repo)
     /// </summary>
     public PullRequest GetPullRequest(int pullRequestNumber)
     {
-        var json = RunGh("pr", "view", pullRequestNumber.ToString(), "--repo", repo,
-            "--json", "body,title,closingIssuesReferences");
+        string json;
+        try
+        {
+            json = RunGh("pr", "view", pullRequestNumber.ToString(), "--repo", repo,
+                "--json", "body,title,closingIssuesReferences");
+        }
+        catch (GitHubNotFoundException ex)
+        {
+            throw new GitHubNotFoundException($"Pull request #{pullRequestNumber} does not exist in {repo}. ({ex.Message})");
+        }
+
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
 
@@ -39,7 +48,16 @@ public sealed class GitHubClient(string repo)
     /// <summary>An issue's own body, by number.</summary>
     public string GetIssueBody(int issueNumber)
     {
-        var json = RunGh("issue", "view", issueNumber.ToString(), "--repo", repo, "--json", "body");
+        string json;
+        try
+        {
+            json = RunGh("issue", "view", issueNumber.ToString(), "--repo", repo, "--json", "body");
+        }
+        catch (GitHubNotFoundException ex)
+        {
+            throw new GitHubNotFoundException($"Issue #{issueNumber} does not exist in {repo}. ({ex.Message})");
+        }
+
         using var document = JsonDocument.Parse(json);
         return document.RootElement.GetProperty("body").GetString() ?? string.Empty;
     }
@@ -71,7 +89,7 @@ public sealed class GitHubClient(string repo)
 
             throw new GitHubApiFailureException(
                 $"gh api repos/{repo}/issues/{issueNumber}/parent failed (exit {exitCode}): " +
-                (string.IsNullOrWhiteSpace(stderr) ? stdout : stderr));
+                GitHubApiFailure.OneLine(stdout, stderr));
         }
 
         using var document = JsonDocument.Parse(stdout);
@@ -111,32 +129,27 @@ public sealed class GitHubClient(string repo)
 
     private long? FindCommentIdContaining(int pullRequestNumber, string marker)
     {
-        // The demo's throwaway PRs never have enough comments to need
-        // pagination; a PR with more than 100 comments would need
-        // --paginate here, which is left as a known limitation.
-        var json = RunGh("api", $"repos/{repo}/issues/{pullRequestNumber}/comments?per_page=100");
-        using var document = JsonDocument.Parse(json);
-        foreach (var comment in document.RootElement.EnumerateArray())
-        {
-            var body = comment.GetProperty("body").GetString() ?? string.Empty;
-            if (body.Contains(marker, StringComparison.Ordinal))
-            {
-                // A comment id is a GitHub database id, which can exceed
-                // Int32.MaxValue (found live: 7362697000) -- GetInt64, not
-                // GetInt32.
-                return comment.GetProperty("id").GetInt64();
-            }
-        }
-
-        return null;
+        // --paginate follows every page. --slurp (gh 2.48 and later) wraps
+        // the pages in one outer array, so the output is always one JSON
+        // document whatever gh does with arrays across pages by default.
+        var json = RunGh("api", "--paginate", "--slurp", $"repos/{repo}/issues/{pullRequestNumber}/comments?per_page=100");
+        return PullRequestComments.FindIdContaining(json, marker);
     }
 
+    /// <summary>
+    /// Runs gh and returns its stdout. A failure throws
+    /// <see cref="GitHubNotFoundException"/> when GitHub says the thing does
+    /// not exist, else <see cref="GitHubApiFailureException"/>.
+    /// </summary>
     private static string RunGh(params string[] arguments)
     {
         var (stdout, stderr, exitCode) = RunProcess("gh", arguments);
         if (exitCode != 0)
         {
-            throw new InvalidOperationException($"gh {string.Join(' ', arguments)} failed (exit {exitCode}): {stderr}");
+            var message = $"gh {string.Join(' ', arguments)} failed (exit {exitCode}): {GitHubApiFailure.OneLine(stdout, stderr)}";
+            throw GitHubApiFailure.IsNotFound(stdout, stderr)
+                ? new GitHubNotFoundException(message)
+                : new GitHubApiFailureException(message);
         }
 
         return stdout;
@@ -155,8 +168,18 @@ public sealed class GitHubClient(string repo)
             startInfo.ArgumentList.Add(argument);
         }
 
-        using var process = Process.Start(startInfo)
-            ?? throw new InvalidOperationException($"Could not start '{fileName}'.");
+        Process? started;
+        try
+        {
+            started = Process.Start(startInfo);
+        }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            throw new GitHubApiFailureException($"Could not run '{fileName}': {ex.Message}");
+        }
+
+        using var process = started
+            ?? throw new GitHubApiFailureException($"Could not start '{fileName}'.");
         var stdout = process.StandardOutput.ReadToEnd();
         var stderr = process.StandardError.ReadToEnd();
         process.WaitForExit();
@@ -174,3 +197,6 @@ public sealed record PullRequest(string Body, string Title, IReadOnlyList<int> C
 /// exist".
 /// </summary>
 public sealed class GitHubApiFailureException(string message) : Exception(message);
+
+/// <summary>GitHub answered that the pull request, issue or comment asked for does not exist.</summary>
+public sealed class GitHubNotFoundException(string message) : Exception(message);
