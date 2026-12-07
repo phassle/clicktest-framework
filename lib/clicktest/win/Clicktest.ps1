@@ -7,7 +7,7 @@
 #   Clicktest.ps1 stop -RunId <id>     ends an interrupted run on this machine
 #   Clicktest.ps1 set-resolution [-Width <w>] [-Height <h>] [-WorkDir <folder>]
 #   Clicktest.ps1 explore -Action <start|stop|screenshot|tree|act> -ExploreDir <folder>
-#                 start: -SourceDir <folder> -Database <path> [-Today <date>]
+#                 start: -SourceDir <folder> [-AppArguments b64:<arguments>]
 #                 act: -AutomationId <id> -ElementAction <click|type|read> [-Text b64:<text>]
 # The bash `clicktest` calls it, directly for local and over SSH for ssh://.
 # -Target only names the Target in messages. Exit codes: see Run.ps1.
@@ -25,8 +25,7 @@ param(
     [switch] $Force,
     [string] $Action = '',
     [string] $ExploreDir = '',
-    [string] $Database = '',
-    [string] $Today = '',
+    [string] $AppArguments = '',
     [string] $AutomationId = '',
     [string] $ElementAction = '',
     [string] $Text = ''
@@ -61,7 +60,7 @@ switch ($Command) {
     }
     'explore' {
         $code = Invoke-ClicktestExplore -Action $Action -ExploreDir $ExploreDir -SourceDir $SourceDir -Target $Target `
-            -Database $Database -Today $Today -AutomationId $AutomationId -ElementAction $ElementAction -Text $Text
+            -AppArguments $AppArguments -AutomationId $AutomationId -ElementAction $ElementAction -Text $Text
     }
     default {
         [Console]::Error.WriteLine("Unknown command '$Command'. Usage: Clicktest.ps1 <check|run|restore|stop|set-resolution|explore> -SourceDir <folder> [-Timeout <seconds>] [-Wait <minutes>]")
