@@ -46,9 +46,9 @@ flowchart LR
 
 ## 4. The Outer loop
 
-**What you take.** `.github/workflows/click-test.yml`, the same file this repo runs: `./clicktest run --target local` on GitHub's hosted Windows runner, the Evidence uploaded, the evidence page and the per-Scenario comment. It reads the Click test folder from `clicktest.config`, so it names no app. With it, `src/PrComment/`, `src/PrComment.Core/` (plain `net8.0`) and `.github/workflows/evidence-branch-cleanup.yml`.
+**What you take.** `.github/workflows/click-test.yml`, the same file this repo runs: `./clicktest run --target local` on GitHub's hosted Windows runner, the Evidence uploaded, the evidence page and the per-Scenario comment. It reads the Click test folder from `clicktest.config`, so it names no app. With it, `src/PrComment/`, `src/PrComment.Core/` (plain `net10.0`) and `.github/workflows/evidence-branch-cleanup.yml`.
 
-**What you change.** Nothing, for a .NET 8 app. Another SDK is a second line of its `dotnet-version`; another runner image is its `runs-on`. A workflow you edit is yours: the next install keeps it ([tutorial 7.6](tutorial.md#76-the-outer-loop)).
+**What you change.** Nothing. The workflow reads the .NET SDKs your projects need from their `.csproj` files (`lib/clicktest/dotnet-sdks.sh`), so an app on another SDK than `PrComment`'s .NET 10 needs no edit. Another runner image is its `runs-on`. A workflow you edit is yours: the next install keeps it ([tutorial 7.6](tutorial.md#76-the-outer-loop)).
 
 **What a reviewer sees.** One comment per pull request with each Scenario of the Spec, its result and its screenshot, and `evidence.html` in the artifact. A pull request that mentions no Spec gets a plain "no Spec" comment and stays green.
 
@@ -82,7 +82,7 @@ The `spec-to-scenarios` skill turns a Spec's acceptance criteria into Scenarios 
 - **A Target in Azure costs money while it runs.** `Standard_D4s_v5`; it stops itself at 18:00 UTC and a stopped machine costs only its disk. Its Tailscale key must not expire ([tutorial 3.6](tutorial.md#36-stop-tailscale-from-logging-the-target-out)).
 - **The two loops run on different Windows versions** (Windows 11 or Server on the Target, Windows Server 2025 on the runner). Re-measure that your app behaves the same in both; a test can be green in one and red in the other.
 - **A move to a new runner image is a pull request of its own**, with the Click tests as the check.
-- **.NET 8 is out of support.** The example app, the shared test files and `PrComment` target it. Moving to a newer long-term release is still to do.
+- **.NET 10 is supported until November 2028.** The example app, the shared test files and `PrComment` target it. Move them to the next long-term release before then.
 - **Package versions:** FlaUI, NUnit and the test SDK are pinned in the Click test project; update them on purpose, with a Click test run.
 - **Updates come by running the installer again** ([tutorial 7.7](tutorial.md#77-update-the-framework)). It replaces framework files you have not edited and lists what changed since the commit recorded in `.clicktest-installed`; a framework file you edited stays yours, and gets no fixes until you merge them by hand or pass `--force`.
 - **Every `AutomationId` is part of the contract** between the app and its Click tests. Renaming one breaks a test; the unit test in section 3 catches a missing one.
@@ -93,6 +93,7 @@ The `spec-to-scenarios` skill turns a Spec's acceptance criteria into Scenarios 
 | Choice | What was chosen | Record |
 |---|---|---|
 | The test tool and the binding | FlaUI's UIA3 library under NUnit. A Click test carries the category `Spec-<n>` and a method name starting with the Scenario id. | [ADR 0001](adr/0001-test-tool-and-hosted-runner.md), [ADR 0008](adr/0008-pr-comment-per-scenario.md) |
+| The .NET version | .NET 10. The Outer loop installs one SDK per version your `.csproj` files target, so an app on another SDK edits no workflow. | [ADR 0016](adr/0016-dotnet-10-and-sdks-from-the-projects.md) |
 | Both loops' environments | Outer loop: GitHub's hosted runner, pinned to `windows-2025`. Inner loop: a Windows desktop, your own or a Target over SSH. | [ADR 0001](adr/0001-test-tool-and-hosted-runner.md), [ADR 0003](adr/0003-run-over-ssh.md) |
 | The Run command | One PowerShell engine on the Windows machine; a thin bash client; `local` or `ssh://user@host[:port]`. | [ADR 0015](adr/0015-one-powershell-engine.md), [docs/run-command.md](run-command.md) |
 | Several agents on one machine | One lock per machine, also in `local` mode; a waiting run names the holder; a stale lock is taken over; each run has its own folder. | [ADR 0007](adr/0007-queue-lock-and-isolation.md), [ADR 0015](adr/0015-one-powershell-engine.md) |

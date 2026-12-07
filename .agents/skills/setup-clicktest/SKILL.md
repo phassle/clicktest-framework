@@ -50,7 +50,7 @@ Before you change anything, show a short numbered plan built from the doctor's r
 
 | # | Item | Who | Do | Verify |
 |---|---|---|---|---|
-| A1 | git, .NET 8 SDK, gh | agent, after asking; the person approves each Windows install prompt | [1.1](https://github.com/phassle/App-QA-POC/blob/develop/docs/tutorial.md#11-install-the-tools), the commands in the doctor's `fix:` | in a new Git Bash, the "Expect" of 1.1; once cloned, doctor: `OK git`, `OK dotnet 8.0...`, `OK gh` |
+| A1 | git, .NET 10 SDK, gh | agent, after asking; the person approves each Windows install prompt | [1.1](https://github.com/phassle/App-QA-POC/blob/develop/docs/tutorial.md#11-install-the-tools), the commands in the doctor's `fix:` | in a new Git Bash, the "Expect" of 1.1; once cloned, doctor: `OK git`, `OK dotnet 10.0...`, `OK gh` |
 | A2 | GitHub login | person: `gh auth login` | [1.2](https://github.com/phassle/App-QA-POC/blob/develop/docs/tutorial.md#12-the-repo) | doctor: `OK gh logged in` |
 | A3 | Clone, unit tests | agent | [1.2](https://github.com/phassle/App-QA-POC/blob/develop/docs/tutorial.md#12-the-repo) | the unit tests pass |
 | A4 | Readiness check | agent | [1.3](https://github.com/phassle/App-QA-POC/blob/develop/docs/tutorial.md#13-check-that-your-desktop-is-ready): `./clicktest check --target local` | `Target is ready.` |
@@ -118,7 +118,7 @@ N3 and N5 need a Target from way A, B or C. Commit N1 to N4 in the person's bran
 | VM running, SSH never answers | Tailscale on the VM logged out | [4.1](https://github.com/phassle/App-QA-POC/blob/develop/docs/tutorial.md#41-start-it-and-run-the-readiness-check) "If not", then [3.6](https://github.com/phassle/App-QA-POC/blob/develop/docs/tutorial.md#36-stop-tailscale-from-logging-the-target-out) |
 | green tests, screenshots show a Windows setup screen | the privacy screen covers the app | [Part 9](https://github.com/phassle/App-QA-POC/blob/develop/docs/tutorial.md#part-9-traps-already-found) |
 | `ssh` hangs, on Windows | Windows' own `ssh.exe` | Git Bash's `ssh` ([3.1](https://github.com/phassle/App-QA-POC/blob/develop/docs/tutorial.md#31-install-the-tools-on-your-machine)) |
-| `dotnet run` fails on a Mac with only a newer .NET | the tools target .NET 8 | `brew install --cask dotnet-sdk@8`, or `DOTNET_ROLL_FORWARD=Major` ([3.1](https://github.com/phassle/App-QA-POC/blob/develop/docs/tutorial.md#31-install-the-tools-on-your-machine)) |
+| `dotnet run` fails on a Mac with only a newer .NET | the tools target .NET 10 | `brew install --cask dotnet-sdk@10`, or `DOTNET_ROLL_FORWARD=Major` ([3.1](https://github.com/phassle/App-QA-POC/blob/develop/docs/tutorial.md#31-install-the-tools-on-your-machine)) |
 | small, hard-to-read screenshots | the VM's 1024x768 desktop | [4.2](https://github.com/phassle/App-QA-POC/blob/develop/docs/tutorial.md#42-set-the-screen-size-once-per-vm) |
 
 Anything else: [Part 9](https://github.com/phassle/App-QA-POC/blob/develop/docs/tutorial.md#part-9-traps-already-found).

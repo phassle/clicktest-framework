@@ -184,7 +184,7 @@ A `click-test` skill holds these steps and the rules above. No MCP server is bui
 
 ## The demo app
 
-The app under test is a **front desk app** for check-in, built as WinForms on .NET 8 so it feels like the legacy apps teams maintain. It gets three features, in this order:
+The app under test is a **front desk app** for check-in, built as WinForms on .NET 10 so it feels like the legacy apps teams maintain. It gets three features, in this order:
 
 1. Search for a member by name. **Built**.
 2. See the member's subscription status. **Built**.
@@ -263,7 +263,7 @@ It copies the Run command, a Click test project with the shared classes, `clickt
 | `clicktest.config` | What the Run command builds and tests: the front desk app in this repo |
 | `tools/install.sh` | Takes the framework into another repo; `tools/install-manifest.txt` lists what it copies, `tools/templates/` what it fills in |
 | `src/FrontDesk/` | The front desk app (thin WinForms forms) |
-| `src/FrontDesk.Core/` | Its logic: the clock, the fixture data reader, member search; a plain `net8.0` project, so `dotnet test` runs on a Mac |
+| `src/FrontDesk.Core/` | Its logic: the clock, the fixture data reader, member search; a plain `net10.0` project, so `dotnet test` runs on a Mac |
 | `src/PrComment/`, `src/PrComment.Core/` | The pull request comment and the evidence page |
 | `tests/FrontDesk.Core.Tests/`, `tests/PrComment.Core.Tests/` | Unit tests for that logic (TDD) |
 | `tests/FrontDesk.ClickTests/` | The Click tests, the page object and the shared base class, wait helper and Evidence capture |

@@ -95,13 +95,13 @@ From here, either start your coding agent in this folder and ask it to set up Cl
 ### 1.1 Install the tools
 
 **Who:** person (installs need admin rights).
-**Why:** `clicktest` is bash and uses git; the app and the Click tests are .NET 8; `gh` talks to GitHub. The engine uses Windows PowerShell 5.1, which every Windows machine has.
+**Why:** `clicktest` is bash and uses git; the app and the Click tests are .NET 10; `gh` talks to GitHub. The engine uses Windows PowerShell 5.1, which every Windows machine has.
 
 **Do (PowerShell, as administrator):**
 
 ```powershell
 winget install --id Git.Git --exact
-winget install --id Microsoft.DotNet.SDK.8 --exact
+winget install --id Microsoft.DotNet.SDK.10 --exact
 winget install --id GitHub.cli --exact
 ```
 
@@ -111,7 +111,7 @@ Close and reopen the terminal, then open **Git Bash** (Start menu) for everythin
 
 ```sh
 git --version
-dotnet --list-sdks     # a line starting 8.0.
+dotnet --list-sdks     # a line starting 10.0.
 gh --version
 ```
 
@@ -269,16 +269,16 @@ flowchart LR
 ### 3.1 Install the tools on your machine
 
 **Who:** person.
-**Why:** `create-vm.sh` uses the Azure CLI; `clicktest` uses `ssh`, `scp` and `git`; the Target is reached over Tailscale. .NET 8 on your machine is only for the unit tests and the evidence page; the Click tests are built on the Target.
+**Why:** `create-vm.sh` uses the Azure CLI; `clicktest` uses `ssh`, `scp` and `git`; the Target is reached over Tailscale. .NET 10 on your machine is only for the unit tests and the evidence page; the Click tests are built on the Target.
 
 **Do, on a Mac:**
 
 ```sh
 brew install azure-cli gh git
-brew install --cask dotnet-sdk@8 tailscale
+brew install --cask dotnet-sdk@10 tailscale
 ```
 
-`dotnet-sdk@8` is the .NET 8 SDK; Homebrew installs the newest SDK beside it. Homebrew marks that cask as deprecated, because .NET 8 is out of support, and plans to disable it in November 2027. If it is gone, install `dotnet-sdk` (the newest) and put `DOTNET_ROLL_FORWARD=Major` in front of `dotnet run` and `dotnet test`: that lets the .NET 8 tools run on the newer runtime.
+`dotnet-sdk@10` is the .NET 10 SDK, supported until November 2028. If you have only a newer SDK, put `DOTNET_ROLL_FORWARD=Major` in front of `dotnet run` and `dotnet test`: that lets the .NET 10 tools run on the newer runtime.
 
 **Do, on Windows (PowerShell as administrator), in addition to 1.1:**
 
@@ -289,7 +289,7 @@ winget install --id Tailscale.Tailscale --exact
 
 Sign in to Tailscale once (its menu bar or tray icon). On Windows, run every command below in **Git Bash**, and use Git Bash's `ssh`: Windows' own `ssh.exe` has hung against this Target.
 
-**Expect:** `az version` prints a JSON; `dotnet --list-sdks` has a line starting `8.0.`; the Tailscale icon shows Connected.
+**Expect:** `az version` prints a JSON; `dotnet --list-sdks` has a line starting `10.0.`; the Tailscale icon shows Connected.
 
 If you have not cloned the repo yet, do [Before you start](#before-you-start-a-machine-with-nothing-on-it).
 
@@ -346,7 +346,7 @@ az vm image list-skus -l swedencentral -p MicrosoftWindowsServer -f WindowsServe
 
 ```mermaid
 flowchart LR
-    S1["OpenSSH<br/>key only"] --> S2[".NET 8 SDK<br/>and git"] --> S3["Tailscale"] --> S4["Auto-logon<br/>for agent"] --> S5["No lock screen,<br/>no sleep,<br/>no privacy screen"] --> S6["'Disconnect to console'<br/>shortcut"] --> S7["Restart"]
+    S1["OpenSSH<br/>key only"] --> S2[".NET 10 SDK<br/>and git"] --> S3["Tailscale"] --> S4["Auto-logon<br/>for agent"] --> S5["No lock screen,<br/>no sleep,<br/>no privacy screen"] --> S6["'Disconnect to console'<br/>shortcut"] --> S7["Restart"]
 ```
 
 **Do (person):**
@@ -734,7 +734,7 @@ gh pr create --title "..." --body "Click tests for Spec #<n>."
 gh pr checks <pr-number> --watch
 ```
 
-The workflow sets up .NET 8 (for `PrComment` too). If your app needs another SDK, add it as a second line of `dotnet-version` in the workflow; the installer says so when the app does not target .NET 8. The hosted runner's desktop is 1024x768; your app's window must fit it. A workflow you edit is yours: the next install keeps it and says so.
+Before it sets up .NET, the workflow reads the SDKs it needs from your `.csproj` files: .NET 10 for `PrComment`, and your app's own version, whatever it is. You edit nothing for an app on another SDK. The hosted runner's desktop is 1024x768; your app's window must fit it. A workflow you edit is yours: the next install keeps it and says so.
 
 **Expect:** the checks `click-test`, `evidence-branch` and `comment` are green, and the comment `Acceptance Scenarios (BDD) for Spec #<n>` shows each Scenario with its result and screenshot. A pull request that mentions no Spec gets the plain "no Spec" comment and stays green.
 
@@ -897,7 +897,7 @@ CLICKTEST_FILTER='FullyQualifiedName~Other.ClickTests' \
 | `MSB3325` | password-protected strong-name key | `/p:SignAssembly=false` (8.2) |
 | Small, hard-to-read screenshots | the VM's 1024x768 desktop | `infra/azure/set-resolution.sh` (4.2) |
 | The comment says "No Spec is linked to this pull request" | none of the issues the pull request closes or mentions is a Spec or one of its tickets | mention the Spec or one of its tickets as `#<n>` in the pull request's title or body, then push again |
-| `dotnet run` fails on a Mac with only a newer .NET | the tools target .NET 8 | install `dotnet-sdk@8` (3.1), or put `DOTNET_ROLL_FORWARD=Major` in front |
+| `dotnet run` fails on a Mac with only a newer .NET | the tools target .NET 10 | install `dotnet-sdk@10` (3.1), or put `DOTNET_ROLL_FORWARD=Major` in front |
 | A Click test is missing from the comment ("no test") | the category or method name does not have the shape the comment reads | 7.4, "The test class" |
 
 More, with the reasons: `learnings/2026-12-06-agent-on-the-target.md`, [docs/known-limitations.md](known-limitations.md), and the ADRs in `docs/adr/`.
