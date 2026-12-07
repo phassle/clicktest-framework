@@ -2,6 +2,8 @@
 
 > **2026-12-07:** [ADR 0015](0015-one-powershell-engine.md) makes every run take the lock, `local` too, so "takes no lock" in the first rejected option no longer holds. The decision stands.
 
+> **2026-12-07, later:** `--target local` from the Target's own SSH shell (not a terminal in the Desktop session) is now shown: from Git Bash in session 0, the engine ran the test step through a scheduled task in the Desktop session, and 12 of 12 Click tests passed. What it gives the agent on the Target is a test of its working tree, uncommitted changes included, with no push. What `ssh://agent@localhost` still gives and it does not: the dirty-tree and pushed-commit checks, so the Evidence always belongs to a known commit. The decision stands: `ssh://agent@localhost` stays the agent's default, and `local` is for trying a change before it is committed. Details: `learnings/2026-12-07-local-mode-from-the-targets-ssh-shell.md`.
+
 **Context.** Until now the Inner loop has needed two machines: the agent on a Mac or a PC, and the Target reached over SSH (ADR 0003). [Issue #67](https://github.com/phassle/App-QA-POC/issues/67) asks whether the agent (Claude Code) can run on the Target itself, writing and testing code on one machine, with the same flow. A shell reached over SSH is outside the Desktop session, so it cannot open the app's window. The agent therefore needs some way into that session.
 
 **Decision.** The agent runs in an SSH session on the Target (a plain `ssh` or a Herdr pane), in a clone under `C:\Source\<owner>\<repo>`. It runs the Click tests with `CLICKTEST_TARGET=ssh://agent@localhost`, so `clicktest` takes its `ssh://` path to the same machine. `infra/azure/setup-agent.sh` sets this up, apart from the two logins (gh and Claude), which a person does.

@@ -529,7 +529,7 @@ cd /c/Source/phassle/App-QA-POC
 ./clicktest run
 ```
 
-`--target local` from this SSH shell would test the working tree without a push; the engine reaches the Desktop session through a scheduled task from here. It has not been tried, so use `ssh://agent@localhost` until it has.
+`./clicktest run --target local` from this same shell tests the working tree as it is, uncommitted changes included, with no push; the engine reaches the Desktop session through a scheduled task from here. Use it to try a change before you commit it. Use the default, `ssh://agent@localhost`, for the run whose Evidence must belong to a pushed commit, such as the one before a pull request.
 
 **Note:** the Target now holds a GitHub login and a Claude login. Treat it as a machine with your credentials on it.
 
