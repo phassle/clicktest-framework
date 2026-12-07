@@ -1,0 +1,61 @@
+name: Windows checks
+
+# This repo's own unit tests that need Windows: the example app's
+# AutomationId check (it constructs real Forms) and the Run command
+# engine's tests under Windows PowerShell 5.1, the version a Target has
+# (checks.yml runs them under pwsh 7 on Linux). Not part of the framework
+# tools/install.sh copies, and only run when what they test changes.
+
+on:
+  pull_request:
+    paths:
+      - 'src/FrontDesk/**'
+      - 'tests/FrontDesk.UnitTests/**'
+      - 'lib/clicktest/**'
+      - 'tests/clicktest/**'
+      - '.github/workflows/windows-checks.yml'
+  push:
+    branches:
+      - 'ticket-**'
+    paths:
+      - 'src/FrontDesk/**'
+      - 'tests/FrontDesk.UnitTests/**'
+      - 'lib/clicktest/**'
+      - 'tests/clicktest/**'
+      - '.github/workflows/windows-checks.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-checks:
+    runs-on: windows-2025
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Unit tests (AutomationId)
+        run: dotnet test tests/FrontDesk.UnitTests/FrontDesk.UnitTests.csproj --configuration Release
+
+      # Prints the session and quser first: the engine relies on them.
+      - name: Run command engine unit tests (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          Write-Output "Session id: $((Get-Process -Id $PID).SessionId)"
+          cmd /c "quser 2>&1"
+          $failed = 0
+          foreach ($test in Get-ChildItem tests/clicktest -Filter 'win_*_test.ps1') {
+            Write-Output "== $($test.Name) =="
+            powershell -NoProfile -ExecutionPolicy Bypass -File $test.FullName
+            if ($LASTEXITCODE -ne 0) { $failed++ }
+          }
+          if ($failed) { throw "$failed test file(s) failed." }
+          exit 0
